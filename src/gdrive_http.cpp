@@ -341,8 +341,10 @@ bool HttpClient::DownloadToFile(const std::string& url,
         if (endPtr == contentLenStr) totalBytes = -1;
     }
 
-    // Open local destination file
-    HANDLE hFile = CreateFileW(targetLocalPath.c_str(), GENERIC_WRITE, 0, NULL,
+    // Download into a temp file next to the target; the target is replaced only after a complete,
+    // verified download, so an existing local file is never lost on failure.
+    std::wstring tempPath = targetLocalPath + L".gdpart";
+    HANDLE hFile = CreateFileW(tempPath.c_str(), GENERIC_WRITE, 0, NULL,
                                CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (hFile == INVALID_HANDLE_VALUE)
     {
@@ -353,11 +355,20 @@ bool HttpClient::DownloadToFile(const std::string& url,
     }
 
     int64_t bytesTransferred = 0;
-    DWORD bytesAvailable = 0;
     bool success = true;
 
-    while (WinHttpQueryDataAvailable(hRequest, &bytesAvailable) && bytesAvailable > 0)
+    for (;;)
     {
+        DWORD bytesAvailable = 0;
+        if (!WinHttpQueryDataAvailable(hRequest, &bytesAvailable))
+        {
+            success = false;
+            if (errorOut) *errorOut = "Download interrupted (network error)";
+            break;
+        }
+        if (bytesAvailable == 0)
+            break; // end of body
+
         if (cancelFlag && *cancelFlag)
         {
             success = false;
@@ -367,40 +378,57 @@ bool HttpClient::DownloadToFile(const std::string& url,
 
         std::vector<char> buffer(bytesAvailable);
         DWORD bytesRead = 0;
-        if (WinHttpReadData(hRequest, buffer.data(), bytesAvailable, &bytesRead) && bytesRead > 0)
+        if (!WinHttpReadData(hRequest, buffer.data(), bytesAvailable, &bytesRead))
         {
-            DWORD bytesWritten = 0;
-            if (!WriteFile(hFile, buffer.data(), bytesRead, &bytesWritten, NULL) || bytesWritten != bytesRead)
-            {
-                success = false;
-                if (errorOut) *errorOut = "Failed writing to destination file";
-                break;
-            }
-
-            bytesTransferred += bytesRead;
-            if (progressCallback)
-            {
-                if (!progressCallback(bytesTransferred, totalBytes))
-                {
-                    success = false;
-                    if (errorOut) *errorOut = "Download cancelled by user";
-                    break;
-                }
-            }
-        }
-        else
-        {
+            success = false;
+            if (errorOut) *errorOut = "Download interrupted (read error)";
             break;
         }
+        if (bytesRead == 0)
+            break;
+
+        DWORD bytesWritten = 0;
+        if (!WriteFile(hFile, buffer.data(), bytesRead, &bytesWritten, NULL) || bytesWritten != bytesRead)
+        {
+            success = false;
+            if (errorOut) *errorOut = "Failed writing to destination file";
+            break;
+        }
+
+        bytesTransferred += bytesRead;
+        if (progressCallback && !progressCallback(bytesTransferred, totalBytes))
+        {
+            success = false;
+            if (errorOut) *errorOut = "Download cancelled by user";
+            break;
+        }
+    }
+
+    if (success && totalBytes >= 0 && bytesTransferred != totalBytes)
+    {
+        success = false;
+        if (errorOut) *errorOut = "Download incomplete: received " + std::to_string(bytesTransferred) +
+                                  " of " + std::to_string(totalBytes) + " bytes";
+    }
+    if (success && !FlushFileBuffers(hFile))
+    {
+        success = false;
+        if (errorOut) *errorOut = "Failed flushing destination file";
     }
 
     CloseHandle(hFile);
     WinHttpCloseHandle(hRequest);
     WinHttpCloseHandle(hConnect);
 
+    if (success && !MoveFileExW(tempPath.c_str(), targetLocalPath.c_str(), MOVEFILE_REPLACE_EXISTING))
+    {
+        success = false;
+        if (errorOut) *errorOut = "Cannot replace destination file (error " + std::to_string(GetLastError()) + ")";
+    }
+
     if (!success)
     {
-        DeleteFileW(targetLocalPath.c_str());
+        DeleteFileW(tempPath.c_str()); // only the temp file; an existing target stays intact
     }
 
     return success;
