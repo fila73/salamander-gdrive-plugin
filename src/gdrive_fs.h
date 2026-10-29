@@ -235,6 +235,13 @@ private:
     GDriveXfer::XferResult UploadFolderRecursive(const std::wstring& localDirPath, const std::string& dirName, const std::string& parentFolderId, HWND parent, class CTransferProgressDialog* pProgressDlg = nullptr, bool deleteUploaded = false);
 
     std::optional<ConflictAction> m_batchConflictAction;
+    // Per-operation state: local paths written by a download, and notes about items that were
+    // skipped / not deleted (reported to the user once at the end of the operation).
+    GDriveXfer::WrittenPathSet m_writtenPaths;
+    std::vector<std::string> m_opNotes;
+    void BeginTransferOperation();
+    void AddOpNote(const std::string& utf8Text);
+    void ReportOpNotes(HWND parent);
 
 public:
     friend class CGDriveFindDialog;

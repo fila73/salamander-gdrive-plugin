@@ -1,5 +1,7 @@
 #include <cstdio>
+#include <cstdlib>
 #include "../src/gdrive_transfer_logic.h"
+#include "../src/gdrive_local_fs.h"
 using namespace GDriveXfer;
 
 static int g_fail = 0;
@@ -56,6 +58,101 @@ int main()
         CHECK(!t.ShouldRemoveSourceFolder() && t.Result() == XferResult::Failed);
     }
 
-    printf(g_fail ? "FAILED (%d)\n" : "ALL OK\n", g_fail);
+    // --- Reserved device names (extra)
+    CHECK(IsReservedDeviceName(L"CONIN$"));
+    CHECK(IsReservedDeviceName(L"conout$.txt"));
+    CHECK(IsReservedDeviceName(L"COM\x00B9"));
+    CHECK(IsReservedDeviceName(L"com\x00B2.log"));
+    CHECK(IsReservedDeviceName(L"LPT\x00B3"));
+    CHECK(!IsSafeLocalComponent(L"LPT\x00B9.txt"));
+    CHECK(!IsReservedDeviceName(L"COM\x00B4"));
+
+    // --- Collisions within one operation
+    {
+        WrittenPathSet w;
+        CHECK(w.TryAdd(L"C:\\Dst\\Report.txt"));
+        CHECK(!w.TryAdd(L"C:\\Dst\\Report.txt"));
+        CHECK(!w.TryAdd(L"c:\\dst\\REPORT.TXT")); // case-insensitive
+        CHECK(!w.TryAdd(L"C:/Dst/report.txt"));   // slash normalized
+        CHECK(w.Contains(L"C:\\DST\\report.txt"));
+        CHECK(w.TryAdd(L"C:\\Dst\\Other.txt"));
+        w.Clear();
+        CHECK(!w.Contains(L"C:\\Dst\\Report.txt"));
+    }
+
+    // --- Long names / paths
+    CHECK(!IsNameTooLong(std::wstring(255, L'a')));
+    CHECK(IsNameTooLong(std::wstring(256, L'a')));
+    CHECK(!IsLocalPathTooLong(std::wstring(259, L'a')));
+    CHECK(IsLocalPathTooLong(std::wstring(260, L'a')));
+    CHECK(IsLocalPathTooLong(std::wstring(253, L'a'), 7));
+    CHECK(!IsLocalPathTooLong(std::wstring(252, L'a'), 7));
+    CHECK(IsLocalPathTooLong(std::wstring(248, L'a'), 0, true));
+
+    // --- Delete / recurse decision for local sources
+    {
+        LocalEntryPolicy f = ClassifyLocalEntry(0x20);
+        CHECK(f.upload && f.mayDelete && !f.recurse && !f.reportSkipped);
+        LocalEntryPolicy d = ClassifyLocalEntry(kAttrDirectory);
+        CHECK(d.recurse && d.mayDelete && !d.reportSkipped);
+        LocalEntryPolicy j = ClassifyLocalEntry(kAttrDirectory | kAttrReparsePoint);
+        CHECK(!j.recurse && !j.upload && !j.mayDelete && j.reportSkipped);
+        LocalEntryPolicy sl = ClassifyLocalEntry(0x20 | kAttrReparsePoint);
+        CHECK(sl.upload && !sl.mayDelete && sl.reportSkipped);
+    }
+
+    // --- Real junction on disk (mklink /J); skipped when it cannot be created
+    {
+        wchar_t tmp[MAX_PATH];
+        GetTempPathW(MAX_PATH, tmp);
+        std::wstring root = std::wstring(tmp) + L"gdxfer_test_" + std::to_wstring(GetCurrentProcessId());
+        std::wstring target = root + L"\\target", src = root + L"\\src", link = src + L"\\junc";
+        CreateDirectoryW(root.c_str(), NULL);
+        CreateDirectoryW(target.c_str(), NULL);
+        CreateDirectoryW(src.c_str(), NULL);
+        HANDLE hf = CreateFileW((target + L"\\precious.txt").c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (hf != INVALID_HANDLE_VALUE) CloseHandle(hf);
+        hf = CreateFileW((src + L"\\plain.txt").c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (hf != INVALID_HANDLE_VALUE) CloseHandle(hf);
+        std::wstring cmd = L"cmd /c mklink /J \"" + link + L"\" \"" + target + L"\" >nul";
+        if (_wsystem(cmd.c_str()) == 0)
+        {
+            LocalEntryPolicy p = GetLocalEntryPolicy(link);
+            CHECK(!p.recurse && !p.mayDelete && !p.upload && p.reportSkipped);
+            CHECK(GetLocalEntryPolicy(src).recurse);
+            std::vector<LocalChild> kids;
+            CHECK(EnumerateLocalDir(src, kids) && kids.size() == 2);
+            int seenJ = 0, seenF = 0;
+            for (auto& k : kids)
+            {
+                if (k.name == L"junc") { seenJ++; CHECK(!k.policy.recurse && !k.policy.mayDelete); }
+                if (k.name == L"plain.txt") { seenF++; CHECK(k.policy.upload && k.policy.mayDelete); }
+            }
+            CHECK(seenJ == 1 && seenF == 1);
+            RemoveDirectoryW(link.c_str()); // removes only the junction
+            CHECK(GetFileAttributesW((target + L"\\precious.txt").c_str()) != INVALID_FILE_ATTRIBUTES);
+        }
+        else
+            printf("NOTE: mklink /J unavailable, junction test skipped\n");
+
+        // read-only file: delete failure (open handle) restores attributes; later delete works
+        std::wstring ro = src + L"\\ro.txt";
+        hf = CreateFileW(ro.c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_READONLY, NULL);
+        if (hf != INVALID_HANDLE_VALUE)
+        {
+            CHECK(!DeleteLocalSource(ro, false));
+            CHECK(GetFileAttributesW(ro.c_str()) & FILE_ATTRIBUTE_READONLY);
+            CloseHandle(hf);
+            CHECK(DeleteLocalSource(ro, false));
+            CHECK(GetFileAttributesW(ro.c_str()) == INVALID_FILE_ATTRIBUTES);
+        }
+        DeleteFileW((target + L"\\precious.txt").c_str());
+        DeleteFileW((src + L"\\plain.txt").c_str());
+        RemoveDirectoryW(target.c_str());
+        RemoveDirectoryW(src.c_str());
+        RemoveDirectoryW(root.c_str());
+    }
+
+    printf(g_fail ?"FAILED (%d)\n" : "ALL OK\n", g_fail);
     return g_fail ? 1 : 0;
 }

@@ -8,6 +8,7 @@
 #include "gdrive_api.h"
 #include "gdrive_cache.h"
 #include "gdrive_http.h"
+#include "gdrive_local_fs.h"
 #include "gdrive_log.h"
 #include "dialogs.h"
 
@@ -35,6 +36,9 @@ static std::wstring MakeUniqueLocalPath(const std::wstring& targetDir, const std
 
 static void PrecalculateLocalItems(const std::wstring& localPath, bool isDir, int& totalCount, int64_t& totalBytes)
 {
+    if (isDir && !GDriveXfer::GetLocalEntryPolicy(localPath).recurse)
+        return; // junction / symlinked folder: never followed, not uploaded
+
     if (!isDir)
     {
         totalCount++;
@@ -70,7 +74,8 @@ static void PrecalculateLocalItems(const std::wstring& localPath, bool isDir, in
 
             if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
             {
-                PrecalculateLocalItems(subPath, true, totalCount, totalBytes);
+                if (GDriveXfer::ClassifyLocalEntry((uint32_t)fd.dwFileAttributes).recurse)
+                    PrecalculateLocalItems(subPath, true, totalCount, totalBytes);
             }
             else
             {
@@ -122,7 +127,7 @@ BOOL WINAPI CPluginFS::CopyOrMoveFromDiskToFS(BOOL copy, int mode, const char* f
         return FALSE;
     }
 
-    m_batchConflictAction.reset();
+    BeginTransferOperation();
 
     std::string uploadPath = m_currentPath;
     if (targetPath && *targetPath)
@@ -277,6 +282,7 @@ BOOL WINAPI CPluginFS::CopyOrMoveFromDiskToFS(BOOL copy, int mode, const char* f
     {
         progressDlg.Stop();
     }
+    ReportOpNotes(parent);
 
     SalamanderGeneral->RefreshPanelPath(PANEL_SOURCE);
     SalamanderGeneral->RefreshPanelPath(PANEL_TARGET);
@@ -316,6 +322,18 @@ GDriveXfer::XferResult CPluginFS::DownloadSingleItem(const GDriveApi::GDriveItem
     if (!localPath.empty() && localPath.back() != L'\\')
         localPath += L"\\";
     localPath += wFileName;
+
+    if (GDriveXfer::IsNameTooLong(wFileName) || GDriveXfer::IsLocalPathTooLong(localPath, 7 /* ".gdpart" */))
+    {
+        AddOpNote("Skipped (name or path too long for the local disk): " + fileName);
+        return XferResult::Skipped;
+    }
+    if (m_writtenPaths.Contains(localPath))
+    {
+        AddOpNote("Skipped (another item in this operation already produced the local file \"" +
+                  GDriveHttp::HttpClient::WideToUtf8(wFileName) + "\"; not overwritten): " + fileName);
+        return XferResult::Skipped;
+    }
 
     // Check if local target file already exists
     DWORD dwAttr = GetFileAttributesW(localPath.c_str());
@@ -401,7 +419,40 @@ GDriveXfer::XferResult CPluginFS::DownloadSingleItem(const GDriveApi::GDriveItem
     {
         SalamanderGeneral->SalMessageBox(parent, err.c_str(), LoadStr(IDS_PLUGINNAME), MB_OK | MB_ICONERROR);
     }
+    if (success)
+        m_writtenPaths.TryAdd(localPath);
     return success ? XferResult::Done : XferResult::Failed;
+}
+
+void CPluginFS::BeginTransferOperation()
+{
+    m_batchConflictAction.reset();
+    m_writtenPaths.Clear();
+    m_opNotes.clear();
+}
+
+void CPluginFS::AddOpNote(const std::string& utf8Text)
+{
+    m_opNotes.push_back(utf8Text);
+}
+
+void CPluginFS::ReportOpNotes(HWND parent)
+{
+    if (m_opNotes.empty())
+        return;
+    std::string msg = "Some items were skipped, kept at the source, or could not be deleted:\n";
+    size_t shown = 0;
+    for (const auto& n : m_opNotes)
+    {
+        if (shown++ >= 25)
+        {
+            msg += "... and " + std::to_string(m_opNotes.size() - 25) + " more\n";
+            break;
+        }
+        msg += "\n" + n;
+    }
+    m_opNotes.clear();
+    SalamanderGeneral->SalMessageBox(parent, GDriveHttp::HttpClient::Utf8ToAnsi(msg).c_str(), LoadStr(IDS_PLUGINNAME), MB_OK | MB_ICONEXCLAMATION);
 }
 
 bool CPluginFS::ResolveLocalNameOrReport(const std::string& remoteNameUtf8, HWND parent, std::wstring& out)
@@ -428,6 +479,12 @@ GDriveXfer::XferResult CPluginFS::DownloadFolderRecursive(const GDriveApi::GDriv
     if (!subDir.empty() && subDir.back() != L'\\')
         subDir += L"\\";
     subDir += wFolderName;
+
+    if (GDriveXfer::IsNameTooLong(wFolderName) || GDriveXfer::IsLocalPathTooLong(subDir, 0, true))
+    {
+        AddOpNote("Skipped folder (name or path too long for the local disk): " + folder.name);
+        return XferResult::Skipped;
+    }
 
     if (!CreateDirectoryW(subDir.c_str(), NULL))
     {
@@ -655,9 +712,17 @@ GDriveXfer::XferResult CPluginFS::UploadSingleItem(const std::wstring& localPath
 
     if (deleteUploaded)
     {
-        // Move: this file was uploaded successfully, remove the local copy
-        SetFileAttributesW(localPath.c_str(), FILE_ATTRIBUTE_NORMAL);
-        DeleteFileW(localPath.c_str());
+        // Move: this file was uploaded successfully, remove the local copy (never a symlink target)
+        GDriveXfer::LocalEntryPolicy pol = GDriveXfer::GetLocalEntryPolicy(localPath);
+        if (!pol.mayDelete)
+        {
+            AddOpNote("Not deleted (symbolic link / reparse point, its content was uploaded): " +
+                      GDriveHttp::HttpClient::WideToUtf8(localPath));
+        }
+        else if (!GDriveXfer::DeleteLocalSource(localPath, false))
+        {
+            AddOpNote("Uploaded, but the local file could not be deleted: " + GDriveHttp::HttpClient::WideToUtf8(localPath));
+        }
     }
 
     return XferResult::Done;
@@ -668,6 +733,15 @@ GDriveXfer::XferResult CPluginFS::UploadFolderRecursive(const std::wstring& loca
     using GDriveXfer::XferResult;
     if (pProgressDlg && pProgressDlg->IsCancelled())
         return XferResult::Failed;
+
+    // Junctions / symlinked folders are never followed (their targets must not be uploaded or deleted,
+    // and loops must not recurse forever). The item is Skipped, so the parent folder is kept too.
+    if (!GDriveXfer::GetLocalEntryPolicy(localDirPath).recurse)
+    {
+        AddOpNote("Skipped (junction / symbolic link / unreadable folder, not followed): " +
+                  GDriveHttp::HttpClient::WideToUtf8(localDirPath));
+        return XferResult::Skipped;
+    }
 
     // Check if folder(s) with this name already exist under parentFolderId
     std::vector<GDriveApi::GDriveItem> existingItems;
@@ -853,8 +927,8 @@ GDriveXfer::XferResult CPluginFS::UploadFolderRecursive(const std::wstring& loca
     if (deleteUploaded && outcome.ShouldRemoveSourceFolder())
     {
         // Only succeeds when the folder is really empty (never recursive delete)
-        SetFileAttributesW(localDirPath.c_str(), FILE_ATTRIBUTE_NORMAL);
-        RemoveDirectoryW(localDirPath.c_str());
+        if (!GDriveXfer::DeleteLocalSource(localDirPath, true))
+            AddOpNote("Uploaded, but the local folder could not be removed: " + GDriveHttp::HttpClient::WideToUtf8(localDirPath));
     }
 
     return outcome.Result();
@@ -884,7 +958,7 @@ BOOL WINAPI CPluginFS::CopyOrMoveFromFS(BOOL copy, int mode, const char* fsName,
         return FALSE;
     }
 
-    m_batchConflictAction.reset();
+    BeginTransferOperation();
 
     std::string tpStr = targetPath ? targetPath : "";
     std::string prefix = std::string(fsName && *fsName ? fsName : AssignedFSName) + ":";
@@ -1129,6 +1203,7 @@ BOOL WINAPI CPluginFS::CopyOrMoveFromFS(BOOL copy, int mode, const char* fsName,
     {
         progressDlg.Stop();
     }
+    ReportOpNotes(parent);
 
     // If Move operation and transfer succeeded, delete source items from Google Drive
     if (!copy && success && !itemsToTrash.empty())

@@ -4,6 +4,8 @@
 
 #include <string>
 #include <cwctype>
+#include <cstdint>
+#include <set>
 
 namespace GDriveXfer
 {
@@ -54,9 +56,12 @@ inline bool IsReservedDeviceName(const std::wstring& name)
     if (base.empty()) return false;
     std::wstring up;
     for (wchar_t c : base) up += (wchar_t)towupper(c);
-    if (up == L"CON" || up == L"PRN" || up == L"AUX" || up == L"NUL") return true;
+    if (up == L"CON" || up == L"PRN" || up == L"AUX" || up == L"NUL" ||
+        up == L"CONIN$" || up == L"CONOUT$")
+        return true;
+    // COM1-9 / LPT1-9 plus the superscript digits U+00B9, U+00B2, U+00B3 (also reserved by Windows)
     if (up.size() == 4 && (up.compare(0, 3, L"COM") == 0 || up.compare(0, 3, L"LPT") == 0) &&
-        up[3] >= L'1' && up[3] <= L'9')
+        ((up[3] >= L'1' && up[3] <= L'9') || up[3] == 0x00B9 || up[3] == 0x00B2 || up[3] == 0x00B3))
         return true;
     return false;
 }
@@ -108,6 +113,66 @@ inline bool ResolveLocalComponent(const std::wstring& remoteName, bool sanitizeO
     if (!IsSafeLocalComponent(remoteName)) return false;
     out = remoteName;
     return true;
+}
+
+// ---- Name / path length limits (the plugin uses plain MAX_PATH paths, no \?\ prefix)
+inline bool IsNameTooLong(const std::wstring& component) { return component.size() > 255; }
+
+// reserve = extra characters that will be appended later (e.g. ".gdpart" temp suffix).
+// A file path must stay below MAX_PATH (260 incl. NUL); a directory must leave room for 8.3 file names.
+inline bool IsLocalPathTooLong(const std::wstring& path, size_t reserve = 0, bool isDir = false)
+{
+    size_t limit = isDir ? 247 : 259;
+    return path.size() + reserve > limit;
+}
+
+// ---- Name collisions within one download operation
+// Normalizes a local path for comparison: case-insensitive, slash == backslash, no trailing separators.
+inline std::wstring NormalizeLocalPathForCompare(const std::wstring& path)
+{
+    std::wstring r;
+    for (wchar_t c : path)
+    {
+        if (c == L'/') c = L'\\';
+        r += (wchar_t)towlower(c);
+    }
+    while (r.size() > 1 && r.back() == L'\\') r.pop_back();
+    return r;
+}
+
+// Local paths written by one operation. TryAdd returns false when the path was already used
+// (the later item must then be skipped, never overwrite).
+class WrittenPathSet
+{
+public:
+    bool Contains(const std::wstring& path) const { return m_set.count(NormalizeLocalPathForCompare(path)) != 0; }
+    bool TryAdd(const std::wstring& path) { return m_set.insert(NormalizeLocalPathForCompare(path)).second; }
+    void Clear() { m_set.clear(); }
+
+private:
+    std::set<std::wstring> m_set;
+};
+
+// ---- Local source classification for Disk -> Drive (Move must not follow / delete reparse points)
+constexpr uint32_t kAttrDirectory = 0x00000010;    // FILE_ATTRIBUTE_DIRECTORY
+constexpr uint32_t kAttrReparsePoint = 0x00000400; // FILE_ATTRIBUTE_REPARSE_POINT
+
+struct LocalEntryPolicy
+{
+    bool recurse;       // descend into the directory
+    bool upload;        // upload (the content of) the item
+    bool mayDelete;     // Move may delete the local item after it was transferred
+    bool reportSkipped; // tell the user the item was skipped / not deleted
+};
+
+inline LocalEntryPolicy ClassifyLocalEntry(uint32_t attrs)
+{
+    bool dir = (attrs & kAttrDirectory) != 0;
+    bool reparse = (attrs & kAttrReparsePoint) != 0;
+    if (dir && reparse) return {false, false, false, true}; // junction / symlinked dir: never followed
+    if (dir) return {true, false, true, false};
+    if (reparse) return {false, true, false, true};         // symlinked file: content uploaded, link kept
+    return {false, true, true, false};
 }
 
 } // namespace GDriveXfer
