@@ -12,3 +12,8 @@ build/
 *.dmp
 .gemini/
 cppcheck_report.txt
+*.obj
+*.pdb
+.vs/
+.idea/
+*.user

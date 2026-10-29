@@ -113,23 +113,21 @@ To connect to your Google Drive account:
 
 ---
 
-## 🛠️ Building from Source (MinGW-w64)
+## 🛠️ Building from Source (MSVC)
 
 ### Prerequisites:
-- MinGW-w64 (GCC 10+ with C++17 support)
-- `make` (`mingw32-make`)
-- Open Salamander SDK (in `../salamander-plugins/salamand`)
+- Visual Studio with the C++ desktop workload (MSVC, Windows SDK, MSBuild)
+- Open Salamander plugin SDK from the `samandarin` fork (default location `..\..\samandarin\src`, override with `/p:SalamanderSdkDir=<path>`)
 
 ### Build Command:
 ```powershell
-mingw32-make -f Makefile.mingw clean
-mingw32-make -f Makefile.mingw
+MSBuild src\vcxproj\gdrive.vcxproj /t:Rebuild /p:Configuration=Release /p:Platform=x64
 ```
 
-This compiles:
+The language projects are built automatically. Output goes to `build\Release_x64\`:
 - `gdrive.spl` (Main plugin library)
-- `english.slg` (English language resources)
-- `czech.slg` (Czech language resources)
+- `lang\english.slg` (English language resources)
+- `lang\czech.slg` (Czech language resources)
 
 ---
 

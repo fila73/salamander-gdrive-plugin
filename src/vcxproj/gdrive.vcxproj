@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <ProjectGuid>{3C9D7E52-1A4B-4D86-B0F3-92E5A6C1D733}</ProjectGuid>
+    <RootNamespace>gdrive</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <PlatformToolset>$(DefaultPlatformToolset)</PlatformToolset>
+    <CharacterSet>NotSet</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'" Label="Configuration">
+    <UseDebugLibraries>true</UseDebugLibraries>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+    <Import Project="gdrive_common.props" />
+  </ImportGroup>
+  <PropertyGroup>
+    <OutDir>$(GdriveOutDir)</OutDir>
+    <IntDir>$(GdriveOutDir)obj\gdrive\</IntDir>
+    <TargetName>gdrive</TargetName>
+    <TargetExt>.spl</TargetExt>
+    <IgnoreImportLibrary>true</IgnoreImportLibrary>
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <!-- static CRT (standalone .spl), UTF-8 source and execution charset -->
+      <AdditionalIncludeDirectories>$(SrcDir);$(SrcDir)lang;$(SalamanderSharedDir);$(SalamanderSdkDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;_WIN32;_WIN64;_WINDOWS;_USRDLL;WINVER=0x0601;_WIN32_WINNT=0x0601;_CRT_SECURE_NO_WARNINGS;_WINSOCK_DEPRECATED_NO_WARNINGS;UNICODE_NOT_USED;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <WarningLevel>Level3</WarningLevel>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <ModuleDefinitionFile>$(SrcDir)gdrive.def</ModuleDefinitionFile>
+      <AdditionalDependencies>winhttp.lib;crypt32.lib;ws2_32.lib;shlwapi.lib;comctl32.lib;comdlg32.lib;ole32.lib;shell32.lib;gdi32.lib;user32.lib;advapi32.lib;msimg32.lib;uxtheme.lib;dwmapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <RandomizedBaseAddress>true</RandomizedBaseAddress>
+      <TargetMachine>MachineX64</TargetMachine>
+    </Link>
+    <ResourceCompile>
+      <AdditionalIncludeDirectories>$(SrcDir);$(SrcDir)lang;$(SalamanderSharedDir);$(SalamanderSdkDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WINVER=0x0601;_WIN64;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Culture>0x0409</Culture>
+    </ResourceCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
+    <ClCompile>
+      <Optimization>Disabled</Optimization>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ResourceCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
+    <ClCompile>
+      <Optimization>MaxSpeed</Optimization>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+    </ClCompile>
+    <Link>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <LinkTimeCodeGeneration>UseLinkTimeCodeGeneration</LinkTimeCodeGeneration>
+    </Link>
+    <ResourceCompile>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ResourceCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="..\gdrivedarkmode.cpp" />
+    <ClCompile Include="..\gdrive_json.cpp" />
+    <ClCompile Include="..\gdrive_http.cpp" />
+    <ClCompile Include="..\gdrive_auth.cpp" />
+    <ClCompile Include="..\gdrive_api.cpp" />
+    <ClCompile Include="..\gdrive_cache.cpp" />
+    <ClCompile Include="..\gdrive_log.cpp" />
+    <ClCompile Include="..\gdrive_fs.cpp" />
+    <ClCompile Include="..\gdrive_fs_nav.cpp" />
+    <ClCompile Include="..\gdrive_fs_transfer.cpp" />
+    <ClCompile Include="..\gdrive_fs_ops.cpp" />
+    <ClCompile Include="..\dialogs.cpp" />
+    <ClCompile Include="..\dialog_find.cpp" />
+    <ClCompile Include="..\menu.cpp" />
+    <ClCompile Include="..\gdrive.cpp" />
+    <ClCompile Include="$(SalamanderSharedDir)auxtools.cpp" />
+    <ClCompile Include="$(SalamanderSharedDir)dbg.cpp" />
+    <ClCompile Include="$(SalamanderSharedDir)mhandles.cpp" />
+    <ClCompile Include="$(SalamanderSharedDir)winliblt.cpp" />
+    <ClCompile Include="$(SalamanderSharedDir)plugindarkmode.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\precomp.h" />
+    <ClInclude Include="..\gdrive.h" />
+    <ClInclude Include="..\gdrive_api.h" />
+    <ClInclude Include="..\gdrive_auth.h" />
+    <ClInclude Include="..\gdrive_cache.h" />
+    <ClInclude Include="..\gdrive_fs.h" />
+    <ClInclude Include="..\gdrive_http.h" />
+    <ClInclude Include="..\gdrive_json.h" />
+    <ClInclude Include="..\gdrive_log.h" />
+    <ClInclude Include="..\gdrivedarkmode.h" />
+    <ClInclude Include="..\dialogs.h" />
+    <ClInclude Include="..\dialog_find.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\gdrive.def" />
+    <None Include="..\gdrive.rc2" />
+    <None Include="..\gdrive.rh" />
+    <None Include="..\gdrive.rh2" />
+    <None Include="..\lang\lang.rh" />
+    <None Include="..\versinfo.rh2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="..\gdrive.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="lang_gdrive.vcxproj">
+      <Project>{7A1E4C30-5B2D-4F68-8C91-0D3E6A7B1F11}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="lang_gdrive_cs.vcxproj">
+      <Project>{8B2F5D41-6C3E-4A79-9DA2-1E4F7B8C2A22}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

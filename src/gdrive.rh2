@@ -105,7 +105,7 @@
 #define IDS_CONFIRM_EMPTY_TRASH                  2143
 #define IDS_CFG_PAGE_DISPLAY                     2149
 #define IDS_CFG_PAGE_ACCOUNTS                    2150
-#define IDS_CFG_PAGE_GENERAL                     2150
+#define IDS_CFG_PAGE_GENERAL                     2237
 #define IDS_CFG_PAGE_CACHE                       2151
 #define IDS_CACHE_CLEARED                        2152
 #define IDS_CONFIRM_REMOVE_ACCOUNT               2153

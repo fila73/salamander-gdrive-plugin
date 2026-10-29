@@ -113,18 +113,18 @@ Pro připojení k vašemu Google Disku si v [Google Cloud Console](https://conso
 
 ---
 
-## 🛠️ Kompilace ze zdrojových kódů (MinGW-w64)
+## 🛠️ Kompilace ze zdrojových kódů (MSVC)
 
 ### Požadavky:
-- MinGW-w64 (GCC 10+ s podporou C++17)
-- `make` (`mingw32-make`)
-- Open Salamander SDK (v adresáři `../salamander-plugins/salamand`)
+- Visual Studio s C++ desktop workloadem (MSVC, Windows SDK, MSBuild)
+- Pluginové SDK Open Salamandera z forku `samandarin` (výchozí umístění `..\..\samandarin\src`, jinak `/p:SalamanderSdkDir=<cesta>`)
 
 ### Příkaz pro kompilaci:
 ```powershell
-mingw32-make -f Makefile.mingw clean
-mingw32-make -f Makefile.mingw
+MSBuild src\vcxproj\gdrive.vcxproj /t:Rebuild /p:Configuration=Release /p:Platform=x64
 ```
+
+Jazykové projekty se sestaví automaticky. Výstup je v `build\Release_x64\`.
 
 Příkaz vytvoří:
 - `gdrive.spl` (Hlavní knihovna pluginu)
