@@ -173,8 +173,11 @@ inline std::wstring NormalizeLocalPathForCompare(const std::wstring& path)
     for (wchar_t& c : r)
         if (c == L'/') c = L'\\';
     // NTFS-like folding: invariant-locale uppercase (C/c with caron, E/e acute, Cyrillic equal; sharp s != ss).
+    // Fallback if LCMapStringEx fails: towupper, so at least ASCII clashes are still detected.
     if (!r.empty())
     {
+        for (wchar_t& c : r)
+            c = (wchar_t)towupper(c);
         int n = LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_UPPERCASE, r.c_str(), (int)r.size(), NULL, 0,
                               NULL, NULL, 0);
         if (n > 0)

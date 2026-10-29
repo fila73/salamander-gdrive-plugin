@@ -753,7 +753,7 @@ GDriveXfer::XferResult CPluginFS::UploadSingleItem(const std::wstring& localPath
         GDriveXfer::LocalEntryPolicy pol = GDriveXfer::GetLocalEntryPolicy(localPath);
         if (!pol.mayDelete)
         {
-            AddOpNote("Not deleted (link or reparse point, e.g. OneDrive placeholder; its content was uploaded): " +
+            AddOpNote("Not deleted (symbolic link or other link; its content was uploaded): " +
                       GDriveHttp::HttpClient::WideToUtf8(localPath));
         }
         else if (!GDriveXfer::DeleteLocalSource(localPath, false))
@@ -775,7 +775,7 @@ GDriveXfer::XferResult CPluginFS::UploadFolderRecursive(const std::wstring& loca
     // and loops must not recurse forever). The item is Skipped, so the parent folder is kept too.
     if (!GDriveXfer::GetLocalEntryPolicy(localDirPath).recurse)
     {
-        AddOpNote("Skipped (junction, link or reparse point (e.g. OneDrive placeholder), or unreadable folder; not followed): " +
+        AddOpNote("Skipped (junction, symbolic link or unreadable folder; not followed): " +
                   GDriveHttp::HttpClient::WideToUtf8(localDirPath));
         return XferResult::Skipped;
     }
