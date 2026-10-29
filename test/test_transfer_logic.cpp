@@ -101,6 +101,31 @@ int main()
         CHECK(sl.upload && !sl.mayDelete && sl.reportSkipped);
     }
 
+    // --- Non-ASCII case folding (NTFS-like)
+    {
+        WrittenPathSet w;
+        CHECK(w.TryAdd(L"C:\\D\\\u010Caj.txt")); CHECK(!w.TryAdd(L"C:\\D\\\u010Daj.txt"));
+        CHECK(w.TryAdd(L"C:\\D\\\u00C9.txt"));   CHECK(!w.TryAdd(L"C:\\D\\\u00E9.TXT"));
+        CHECK(w.TryAdd(L"C:\\D\\\u0414"));       CHECK(!w.TryAdd(L"C:\\D\\\u0434"));
+        CHECK(w.TryAdd(L"C:\\D\\stra\u00DFe"));  CHECK(w.TryAdd(L"C:\\D\\strasse")); // sharp s != ss
+    }
+
+    // --- Cloud-files placeholders (OneDrive) are not links; name-surrogate / unknown tags are
+    CHECK(ClassifyLocalEntry(FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT, 0x9000701A).recurse);
+    CHECK(ClassifyLocalEntry(FILE_ATTRIBUTE_REPARSE_POINT, 0x9000601A).mayDelete);
+    CHECK(!ClassifyLocalEntry(FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT, 0xA0000003).recurse);
+    CHECK(!ClassifyLocalEntry(FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT).recurse); // unknown tag
+    {
+        const wchar_t* od = L"C:\\Users\\filip\\OneDrive";
+        DWORD a = GetFileAttributesW(od);
+        if (a != INVALID_FILE_ATTRIBUTES)
+        {
+            LocalEntryPolicy po = GetLocalEntryPolicy(od);
+            printf("OneDrive attrs=0x%lx recurse=%d\n", a, (int)po.recurse);
+            CHECK(po.recurse);
+        }
+    }
+
     // --- Real junction on disk (mklink /J); skipped when it cannot be created
     {
         wchar_t tmp[MAX_PATH];

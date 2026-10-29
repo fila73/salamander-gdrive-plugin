@@ -428,7 +428,8 @@ bool HttpClient::DownloadToFile(const std::string& url,
     {
         success = false;
         if (errorOut) *errorOut = "Download incomplete: received " + std::to_string(bytesTransferred) +
-                                  " of expected " + std::to_string(expectedSize) + " bytes";
+                                  " of expected " + std::to_string(expectedSize) +
+                                  " bytes (size changed on Drive since listing, refresh and retry)";
     }
     if (success && !FlushFileBuffers(hFile))
     {
