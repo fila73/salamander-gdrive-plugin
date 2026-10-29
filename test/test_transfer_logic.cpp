@@ -153,6 +153,32 @@ int main()
         RemoveDirectoryW(root.c_str());
     }
 
+    // --- Unique temp name / reserve
+    {
+        std::wstring t = L"C:\\d\\x";
+        std::wstring a = MakeTempPartPath(t, 0x0000ABCDu), b = MakeTempPartPath(t, 0x0000ABCEu);
+        CHECK(a == L"C:\\d\\x.0000abcd.gdpart");
+        CHECK(a != b);
+        CHECK(a.size() == t.size() + kTempSuffixReserve);
+        CHECK(a != L"C:\\d\\x.gdpart"); // never collides with a remote file named "x.gdpart"
+        CHECK(MakeTempPartPath(t, 0xFFFFFFFFu) == L"C:\\d\\x.ffffffff.gdpart");
+    }
+    // --- Move verification helpers
+    CHECK(IsUploadVerified("abc", 10, 10));
+    CHECK(!IsUploadVerified("", 10, 10));
+    CHECK(!IsUploadVerified("abc", 9, 10));
+    CHECK(IsUploadVerified("abc", 0, 0));
+    CHECK(IsDownloadSizeOk(-1, 5));
+    CHECK(IsDownloadSizeOk(5, 5));
+    CHECK(!IsDownloadSizeOk(5, 4));
+    CHECK(!IsDownloadSizeOk(0, 1));
+    CHECK(IsGoogleNativeMime("application/vnd.google-apps.document"));
+    CHECK(IsGoogleNativeMime("application/vnd.google-apps.spreadsheet"));
+    CHECK(!IsGoogleNativeMime("application/pdf"));
+    CHECK(!IsGoogleNativeMime(""));
+    CHECK(FitsMultipartUpload(1000) && FitsMultipartUpload(0xFFFFFFFFLL));
+    CHECK(!FitsMultipartUpload(0x100000000LL) && !FitsMultipartUpload(-1));
+
     printf(g_fail ?"FAILED (%d)\n" : "ALL OK\n", g_fail);
     return g_fail ? 1 : 0;
 }

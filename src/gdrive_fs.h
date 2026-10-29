@@ -239,6 +239,7 @@ private:
     // skipped / not deleted (reported to the user once at the end of the operation).
     GDriveXfer::WrittenPathSet m_writtenPaths;
     std::vector<std::string> m_opNotes;
+    bool m_nativeExported = false; // a Google-native item was exported in this operation
     void BeginTransferOperation();
     void AddOpNote(const std::string& utf8Text);
     void ReportOpNotes(HWND parent);

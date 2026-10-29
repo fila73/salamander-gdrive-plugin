@@ -4,6 +4,7 @@
 
 #include "precomp.h"
 #include "gdrive_http.h"
+#include "gdrive_transfer_logic.h"
 
 namespace GDriveHttp
 {
@@ -258,7 +259,8 @@ bool HttpClient::DownloadToFile(const std::string& url,
                                 const std::string& bearerToken,
                                 ProgressCallback progressCallback,
                                 const bool* cancelFlag,
-                                std::string* errorOut)
+                                std::string* errorOut,
+                                int64_t expectedSize)
 {
     if (!Initialize())
     {
@@ -343,9 +345,21 @@ bool HttpClient::DownloadToFile(const std::string& url,
 
     // Download into a temp file next to the target; the target is replaced only after a complete,
     // verified download, so an existing local file is never lost on failure.
-    std::wstring tempPath = targetLocalPath + L".gdpart";
-    HANDLE hFile = CreateFileW(tempPath.c_str(), GENERIC_WRITE, 0, NULL,
-                               CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    // The temp name is unique and created with CREATE_NEW, so no existing file (user's or another
+    // item's) is ever opened or overwritten, and only a temp created here is deleted on failure.
+    std::wstring tempPath;
+    HANDLE hFile = INVALID_HANDLE_VALUE;
+    {
+        uint32_t nonce = (uint32_t)GetTickCount64() ^ (GetCurrentProcessId() << 16) ^ (uint32_t)(uintptr_t)hRequest;
+        for (int attempt = 0; attempt < 100; attempt++, nonce += 0x9E3779B1u)
+        {
+            tempPath = GDriveXfer::MakeTempPartPath(targetLocalPath, nonce);
+            hFile = CreateFileW(tempPath.c_str(), GENERIC_WRITE, 0, NULL,
+                                CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+            if (hFile != INVALID_HANDLE_VALUE || GetLastError() != ERROR_FILE_EXISTS)
+                break;
+        }
+    }
     if (hFile == INVALID_HANDLE_VALUE)
     {
         WinHttpCloseHandle(hRequest);
@@ -410,6 +424,12 @@ bool HttpClient::DownloadToFile(const std::string& url,
         if (errorOut) *errorOut = "Download incomplete: received " + std::to_string(bytesTransferred) +
                                   " of " + std::to_string(totalBytes) + " bytes";
     }
+    if (success && !GDriveXfer::IsDownloadSizeOk(expectedSize, bytesTransferred))
+    {
+        success = false;
+        if (errorOut) *errorOut = "Download incomplete: received " + std::to_string(bytesTransferred) +
+                                  " of expected " + std::to_string(expectedSize) + " bytes";
+    }
     if (success && !FlushFileBuffers(hFile))
     {
         success = false;
@@ -464,6 +484,12 @@ bool HttpClient::UploadMultipartFile(const std::string& url,
     {
         CloseHandle(hFile);
         if (errorOut) *errorOut = "Failed to get local file size";
+        return false;
+    }
+    if (!GDriveXfer::FitsMultipartUpload(fileSize.QuadPart + 4096 + (int64_t)metadataJson.length() + (int64_t)fileContentType.length()))
+    {
+        CloseHandle(hFile);
+        if (errorOut) *errorOut = "File is too large for upload (4 GB limit of this upload method)";
         return false;
     }
 
@@ -551,8 +577,17 @@ bool HttpClient::UploadMultipartFile(const std::string& url,
     bool success = true;
     DWORD bytesRead = 0;
 
-    while (ReadFile(hFile, buffer.data(), (DWORD)buffer.size(), &bytesRead, NULL) && bytesRead > 0)
+    for (;;)
     {
+        if (!ReadFile(hFile, buffer.data(), (DWORD)buffer.size(), &bytesRead, NULL))
+        {
+            success = false;
+            if (errorOut) *errorOut = "Failed reading the local file (error " + std::to_string(GetLastError()) + ")";
+            break;
+        }
+        if (bytesRead == 0)
+            break;
+
         if (cancelFlag && *cancelFlag)
         {
             success = false;
@@ -581,6 +616,12 @@ bool HttpClient::UploadMultipartFile(const std::string& url,
     }
 
     CloseHandle(hFile);
+
+    if (success && bytesUploaded != fileSize.QuadPart)
+    {
+        success = false; // the file changed size while uploading: the declared Content-Length would not match
+        if (errorOut) *errorOut = "The local file changed during upload";
+    }
 
     if (success)
     {

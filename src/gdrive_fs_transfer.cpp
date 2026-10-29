@@ -323,7 +323,7 @@ GDriveXfer::XferResult CPluginFS::DownloadSingleItem(const GDriveApi::GDriveItem
         localPath += L"\\";
     localPath += wFileName;
 
-    if (GDriveXfer::IsNameTooLong(wFileName) || GDriveXfer::IsLocalPathTooLong(localPath, 7 /* ".gdpart" */))
+    if (GDriveXfer::IsNameTooLong(wFileName) || GDriveXfer::IsLocalPathTooLong(localPath, GDriveXfer::kTempSuffixReserve))
     {
         AddOpNote("Skipped (name or path too long for the local disk): " + fileName);
         return XferResult::Skipped;
@@ -421,6 +421,12 @@ GDriveXfer::XferResult CPluginFS::DownloadSingleItem(const GDriveApi::GDriveItem
     }
     if (success)
         m_writtenPaths.TryAdd(localPath);
+    if (success && GDriveXfer::IsGoogleNativeMime(item.mimeType))
+    {
+        // Lossy export: the original must survive a Move. Skipped keeps it (and its parent folders).
+        m_nativeExported = true;
+        return XferResult::Skipped;
+    }
     return success ? XferResult::Done : XferResult::Failed;
 }
 
@@ -429,6 +435,7 @@ void CPluginFS::BeginTransferOperation()
     m_batchConflictAction.reset();
     m_writtenPaths.Clear();
     m_opNotes.clear();
+    m_nativeExported = false;
 }
 
 void CPluginFS::AddOpNote(const std::string& utf8Text)
@@ -563,6 +570,7 @@ GDriveXfer::XferResult CPluginFS::UploadSingleItem(const std::wstring& localPath
         }
     }
 
+    std::vector<std::string> idsToTrashAfterUpload;
     std::vector<const GDriveApi::GDriveItem*> matchingItems;
     std::string ansiFileName = GDriveHttp::HttpClient::Utf8ToAnsi(fileName);
     for (const auto& it : existingItems)
@@ -631,23 +639,8 @@ GDriveXfer::XferResult CPluginFS::UploadSingleItem(const std::wstring& localPath
                 }
             }
 
-            for (const auto& id : idsToTrash)
-            {
-                std::string trashErr;
-                GDriveApi::ApiClient::GetInstance().TrashItem(id, &trashErr);
-                GDriveCache::CacheManager::GetInstance().RemoveItem(parentFolderId, id);
-                if (parentFolderId == m_currentFolderId)
-                {
-                    for (auto it = m_cachedItems.begin(); it != m_cachedItems.end(); ++it)
-                    {
-                        if (it->id == id)
-                        {
-                            m_cachedItems.erase(it);
-                            break;
-                        }
-                    }
-                }
-            }
+            // Trashed only AFTER the new upload succeeded and was verified (see below).
+            idsToTrashAfterUpload = std::move(idsToTrash);
         }
         // If ConflictAction::KeepBoth -> proceed to upload new file without trashing existing item
     }
@@ -696,6 +689,39 @@ GDriveXfer::XferResult CPluginFS::UploadSingleItem(const std::wstring& localPath
         return XferResult::Failed;
     }
 
+    if (!GDriveXfer::IsUploadVerified(newItem.id, newItem.size, localFileSize.QuadPart))
+    {
+        // Neither the old remote file (Overwrite) nor the local source (Move) is touched.
+        std::string msg = "Upload of \"" + fileName + "\" could not be verified (missing id or size mismatch: local " +
+                          std::to_string(localFileSize.QuadPart) + " B, Drive " + std::to_string(newItem.size) +
+                          " B). The local file was kept.";
+        SalamanderGeneral->SalMessageBox(parent, GDriveHttp::HttpClient::Utf8ToAnsi(msg).c_str(), LoadStr(IDS_PLUGINNAME), MB_OK | MB_ICONERROR);
+        return XferResult::Failed;
+    }
+
+    for (const auto& id : idsToTrashAfterUpload)
+    {
+        std::string trashErr;
+        if (!GDriveApi::ApiClient::GetInstance().TrashItem(id, &trashErr))
+        {
+            AddOpNote("Uploaded, but the previous file with the same name on Google Drive could not be moved to trash: " +
+                      fileName + (trashErr.empty() ? "" : " (" + trashErr + ")"));
+            continue;
+        }
+        GDriveCache::CacheManager::GetInstance().RemoveItem(parentFolderId, id);
+        if (parentFolderId == m_currentFolderId)
+        {
+            for (auto it = m_cachedItems.begin(); it != m_cachedItems.end(); ++it)
+            {
+                if (it->id == id)
+                {
+                    m_cachedItems.erase(it);
+                    break;
+                }
+            }
+        }
+    }
+
     std::string subPath = (m_currentPath == "/" ? "" : m_currentPath) + "/" + fileName;
     m_pathToIdCache[subPath] = newItem.id;
 
@@ -716,7 +742,7 @@ GDriveXfer::XferResult CPluginFS::UploadSingleItem(const std::wstring& localPath
         GDriveXfer::LocalEntryPolicy pol = GDriveXfer::GetLocalEntryPolicy(localPath);
         if (!pol.mayDelete)
         {
-            AddOpNote("Not deleted (symbolic link / reparse point, its content was uploaded): " +
+            AddOpNote("Not deleted (link or reparse point, e.g. OneDrive placeholder; its content was uploaded): " +
                       GDriveHttp::HttpClient::WideToUtf8(localPath));
         }
         else if (!GDriveXfer::DeleteLocalSource(localPath, false))
@@ -738,7 +764,7 @@ GDriveXfer::XferResult CPluginFS::UploadFolderRecursive(const std::wstring& loca
     // and loops must not recurse forever). The item is Skipped, so the parent folder is kept too.
     if (!GDriveXfer::GetLocalEntryPolicy(localDirPath).recurse)
     {
-        AddOpNote("Skipped (junction / symbolic link / unreadable folder, not followed): " +
+        AddOpNote("Skipped (junction, link or reparse point (e.g. OneDrive placeholder), or unreadable folder; not followed): " +
                   GDriveHttp::HttpClient::WideToUtf8(localDirPath));
         return XferResult::Skipped;
     }
@@ -827,7 +853,11 @@ GDriveXfer::XferResult CPluginFS::UploadFolderRecursive(const std::wstring& loca
                     if (fld->id != chosenFolder->id)
                     {
                         std::string trashErr;
-                        GDriveApi::ApiClient::GetInstance().TrashItem(fld->id, &trashErr);
+                        if (!GDriveApi::ApiClient::GetInstance().TrashItem(fld->id, &trashErr))
+                        {
+                            AddOpNote("Duplicate folder on Google Drive could not be moved to trash: " + dirName);
+                            continue;
+                        }
                         GDriveCache::CacheManager::GetInstance().RemoveItem(parentFolderId, fld->id);
                         if (parentFolderId == m_currentFolderId)
                         {
@@ -1203,7 +1233,8 @@ BOOL WINAPI CPluginFS::CopyOrMoveFromFS(BOOL copy, int mode, const char* fsName,
     {
         progressDlg.Stop();
     }
-    ReportOpNotes(parent);
+    if (!copy && m_nativeExported)
+        AddOpNote("Google Docs items were exported, originals kept (an export is lossy, so they are never deleted by Move).");
 
     // If Move operation and transfer succeeded, delete source items from Google Drive
     if (!copy && success && !itemsToTrash.empty())
@@ -1211,7 +1242,12 @@ BOOL WINAPI CPluginFS::CopyOrMoveFromFS(BOOL copy, int mode, const char* fsName,
         for (const auto& [name, id] : itemsToTrash)
         {
             std::string trashErr;
-            GDriveApi::ApiClient::GetInstance().TrashItem(id, &trashErr);
+            if (!GDriveApi::ApiClient::GetInstance().TrashItem(id, &trashErr))
+            {
+                AddOpNote("Downloaded, but the original on Google Drive could not be moved to trash: " + name +
+                          (trashErr.empty() ? "" : " (" + trashErr + ")"));
+                continue; // it still exists: keep it listed
+            }
 
             std::string subPath = (m_currentPath == "/" ? "" : m_currentPath) + "/" + name;
             m_pathToIdCache.erase(subPath);
@@ -1230,6 +1266,7 @@ BOOL WINAPI CPluginFS::CopyOrMoveFromFS(BOOL copy, int mode, const char* fsName,
 
         SalamanderGeneral->RefreshPanelPath(panel);
     }
+    ReportOpNotes(parent);
 
     if (parent)
     {

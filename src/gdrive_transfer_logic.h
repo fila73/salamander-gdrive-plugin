@@ -126,6 +126,44 @@ inline bool IsLocalPathTooLong(const std::wstring& path, size_t reserve = 0, boo
     return path.size() + reserve > limit;
 }
 
+// ---- Unique download temp file: <target>.<8 hex digits>.gdpart (created with CREATE_NEW, never an existing file)
+constexpr size_t kTempSuffixReserve = 1 + 8 + 7; // "." + 8 hex digits + ".gdpart"
+
+inline std::wstring MakeTempPartPath(const std::wstring& target, uint32_t nonce)
+{
+    static const wchar_t* hex = L"0123456789abcdef";
+    std::wstring r = target + L".";
+    for (int shift = 28; shift >= 0; shift -= 4)
+        r += hex[(nonce >> shift) & 0xF];
+    r += L".gdpart";
+    return r;
+}
+
+// ---- Verification of transfers before a Move deletes its source
+// Upload: the server must have returned an id and the stored size must equal the local size.
+inline bool IsUploadVerified(const std::string& remoteId, int64_t remoteSize, int64_t localSize)
+{
+    return !remoteId.empty() && remoteSize == localSize;
+}
+
+// Download of a binary item: when the expected size is known (>= 0) the received bytes must match.
+inline bool IsDownloadSizeOk(int64_t expectedSize, int64_t receivedBytes)
+{
+    return expectedSize < 0 || expectedSize == receivedBytes;
+}
+
+// Google-native items (Docs, Sheets, ...) are exported lossy: a Move must never trash the original.
+inline bool IsGoogleNativeMime(const std::string& mimeType)
+{
+    return mimeType.compare(0, 28, "application/vnd.google-apps.") == 0;
+}
+
+// Multipart upload sends the whole body with a 32-bit Content-Length.
+inline bool FitsMultipartUpload(int64_t totalBodyLength)
+{
+    return totalBodyLength >= 0 && totalBodyLength <= 0xFFFFFFFFLL;
+}
+
 // ---- Name collisions within one download operation
 // Normalizes a local path for comparison: case-insensitive, slash == backslash, no trailing separators.
 inline std::wstring NormalizeLocalPathForCompare(const std::wstring& path)
@@ -171,7 +209,7 @@ inline LocalEntryPolicy ClassifyLocalEntry(uint32_t attrs)
     bool reparse = (attrs & kAttrReparsePoint) != 0;
     if (dir && reparse) return {false, false, false, true}; // junction / symlinked dir: never followed
     if (dir) return {true, false, true, false};
-    if (reparse) return {false, true, false, true};         // symlinked file: content uploaded, link kept
+    if (reparse) return {false, true, false, true};         // link / reparse point file: content uploaded, item kept
     return {false, true, true, false};
 }
 
