@@ -17,3 +17,5 @@ cppcheck_report.txt
 .vs/
 .idea/
 *.user
+test/*.exe
+test/*.obj

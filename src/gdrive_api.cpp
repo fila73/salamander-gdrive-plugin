@@ -1131,7 +1131,10 @@ bool ApiClient::DownloadFile(const GDriveItem& item,
               "?alt=media&supportsAllDrives=true";
     }
 
-    bool ok = http.DownloadToFile(url, targetLocalFilePath, token, progressCb, cancelFlag, errorOut);
+    // Binary items: the byte count must equal the size reported by Drive (exports have no known size).
+    int64_t expectedSize = (!item.isGoogleDoc && item.size >= 0 && item.mimeType.compare(0, 28, "application/vnd.google-apps.") != 0)
+                               ? item.size : -1;
+    bool ok = http.DownloadToFile(url, targetLocalFilePath, token, progressCb, cancelFlag, errorOut, expectedSize);
     return ok;
 }
 
