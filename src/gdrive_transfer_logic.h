@@ -2,6 +2,7 @@
 // so they can be unit tested standalone: see test\build_test_transfer_logic.bat).
 #pragma once
 
+#include <windows.h>
 #include <string>
 #include <cwctype>
 #include <cstdint>
@@ -168,11 +169,25 @@ inline bool FitsMultipartUpload(int64_t totalBodyLength)
 // Normalizes a local path for comparison: case-insensitive, slash == backslash, no trailing separators.
 inline std::wstring NormalizeLocalPathForCompare(const std::wstring& path)
 {
-    std::wstring r;
-    for (wchar_t c : path)
-    {
+    std::wstring r = path;
+    for (wchar_t& c : r)
         if (c == L'/') c = L'\\';
-        r += (wchar_t)towlower(c);
+    // NTFS-like folding: invariant-locale uppercase (C/c with caron, E/e acute, Cyrillic equal; sharp s != ss).
+    if (!r.empty())
+    {
+        int n = LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_UPPERCASE, r.c_str(), (int)r.size(), NULL, 0,
+                              NULL, NULL, 0);
+        if (n > 0)
+        {
+            std::wstring u((size_t)n, L'\0');
+            n = LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_UPPERCASE, r.c_str(), (int)r.size(), &u[0], n,
+                              NULL, NULL, 0);
+            if (n > 0)
+            {
+                u.resize((size_t)n);
+                r = u;
+            }
+        }
     }
     while (r.size() > 1 && r.back() == L'\\') r.pop_back();
     return r;
@@ -203,10 +218,20 @@ struct LocalEntryPolicy
     bool reportSkipped; // tell the user the item was skipped / not deleted
 };
 
-inline LocalEntryPolicy ClassifyLocalEntry(uint32_t attrs)
+constexpr uint32_t kReparseTagNameSurrogate = 0x20000000; // IsReparseTagNameSurrogate bit
+
+// A reparse point is a real link (junction, symlink, ...) only when its tag is a name surrogate.
+// Cloud-files placeholders (OneDrive, tag 0x9000xxxx) are ordinary files/folders for us.
+// reparseTag 0 = unknown / unreadable -> treated as a link (safe).
+inline bool IsLinkReparseTag(uint32_t reparseTag)
+{
+    return reparseTag == 0 || (reparseTag & kReparseTagNameSurrogate) != 0;
+}
+
+inline LocalEntryPolicy ClassifyLocalEntry(uint32_t attrs, uint32_t reparseTag = 0)
 {
     bool dir = (attrs & kAttrDirectory) != 0;
-    bool reparse = (attrs & kAttrReparsePoint) != 0;
+    bool reparse = (attrs & kAttrReparsePoint) != 0 && IsLinkReparseTag(reparseTag);
     if (dir && reparse) return {false, false, false, true}; // junction / symlinked dir: never followed
     if (dir) return {true, false, true, false};
     if (reparse) return {false, true, false, true};         // link / reparse point file: content uploaded, item kept

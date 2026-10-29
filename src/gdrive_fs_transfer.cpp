@@ -74,7 +74,7 @@ static void PrecalculateLocalItems(const std::wstring& localPath, bool isDir, in
 
             if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
             {
-                if (GDriveXfer::ClassifyLocalEntry((uint32_t)fd.dwFileAttributes).recurse)
+                if (GDriveXfer::ClassifyLocalEntry((uint32_t)fd.dwFileAttributes, (uint32_t)fd.dwReserved0).recurse)
                     PrecalculateLocalItems(subPath, true, totalCount, totalBytes);
             }
             else
@@ -694,7 +694,18 @@ GDriveXfer::XferResult CPluginFS::UploadSingleItem(const std::wstring& localPath
         // Neither the old remote file (Overwrite) nor the local source (Move) is touched.
         std::string msg = "Upload of \"" + fileName + "\" could not be verified (missing id or size mismatch: local " +
                           std::to_string(localFileSize.QuadPart) + " B, Drive " + std::to_string(newItem.size) +
-                          " B). The local file was kept.";
+                          " B). The local file was kept. The uploaded copy remains on Google Drive" +
+                          (idsToTrashAfterUpload.empty() ? "."
+                                                         : "; the old file was kept beside it (not replaced).");
+        if (!newItem.id.empty() && parentFolderId == m_currentFolderId)
+        {
+            bool known = false;
+            for (const auto& ci : m_cachedItems)
+                if (ci.id == newItem.id) { known = true; break; }
+            if (!known) m_cachedItems.push_back(newItem);
+        }
+        if (!newItem.id.empty())
+            GDriveCache::CacheManager::GetInstance().AddOrUpdateItem(parentFolderId, newItem);
         SalamanderGeneral->SalMessageBox(parent, GDriveHttp::HttpClient::Utf8ToAnsi(msg).c_str(), LoadStr(IDS_PLUGINNAME), MB_OK | MB_ICONERROR);
         return XferResult::Failed;
     }
@@ -1234,7 +1245,8 @@ BOOL WINAPI CPluginFS::CopyOrMoveFromFS(BOOL copy, int mode, const char* fsName,
         progressDlg.Stop();
     }
     if (!copy && m_nativeExported)
-        AddOpNote("Google Docs items were exported, originals kept (an export is lossy, so they are never deleted by Move).");
+        AddOpNote("Google-native items (Docs, Sheets, Slides, Drawings, ...) were exported, originals kept (an export is lossy, "
+                  "so they are never deleted by Move). Containing folders and their files were kept too.");
 
     // If Move operation and transfer succeeded, delete source items from Google Drive
     if (!copy && success && !itemsToTrash.empty())

@@ -15,9 +15,11 @@ namespace GDriveXfer
 // If the attributes cannot be read the item is treated as not deletable and not recursable.
 inline LocalEntryPolicy GetLocalEntryPolicy(const std::wstring& path)
 {
-    DWORD a = GetFileAttributesW(path.c_str());
-    if (a == INVALID_FILE_ATTRIBUTES) return {false, false, false, false};
-    return ClassifyLocalEntry((uint32_t)a);
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW(path.c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return {false, false, false, false};
+    FindClose(h);
+    return ClassifyLocalEntry((uint32_t)fd.dwFileAttributes, (uint32_t)fd.dwReserved0);
 }
 
 struct LocalChild
@@ -41,7 +43,7 @@ inline bool EnumerateLocalDir(const std::wstring& dir, std::vector<LocalChild>& 
     do
     {
         if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
-        out.push_back({fd.cFileName, ClassifyLocalEntry((uint32_t)fd.dwFileAttributes)});
+        out.push_back({fd.cFileName, ClassifyLocalEntry((uint32_t)fd.dwFileAttributes, (uint32_t)fd.dwReserved0)});
     } while (FindNextFileW(h, &fd));
     FindClose(h);
     return true;
