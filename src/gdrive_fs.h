@@ -5,6 +5,7 @@
 #pragma once
 
 #include "gdrive_api.h"
+#include "gdrive_transfer_logic.h"
 #include <string>
 #include <vector>
 #include <map>
@@ -225,8 +226,10 @@ private:
     bool ResolveCurrentFolderId();
     bool DownloadSingleItem(const GDriveApi::GDriveItem& item, const std::wstring& targetDir, HWND parent, class CTransferProgressDialog* pProgressDlg = nullptr);
     bool DownloadFolderRecursive(const GDriveApi::GDriveItem& folder, const std::wstring& targetDir, HWND parent, class CTransferProgressDialog* pProgressDlg = nullptr, const std::set<std::string>* pPrecalculatedFolderIds = nullptr);
-    bool UploadSingleItem(const std::wstring& localPath, const std::string& fileName, const std::string& parentFolderId, HWND parent, class CTransferProgressDialog* pProgressDlg = nullptr);
-    bool UploadFolderRecursive(const std::wstring& localDirPath, const std::string& dirName, const std::string& parentFolderId, HWND parent, class CTransferProgressDialog* pProgressDlg = nullptr);
+    // deleteUploaded (Move): local files are deleted right after they were uploaded; a local folder is
+    // removed (RemoveDirectoryW, only if empty) only when every child was uploaded. Skipped items stay.
+    GDriveXfer::XferResult UploadSingleItem(const std::wstring& localPath, const std::string& fileName, const std::string& parentFolderId, HWND parent, class CTransferProgressDialog* pProgressDlg = nullptr, bool deleteUploaded = false);
+    GDriveXfer::XferResult UploadFolderRecursive(const std::wstring& localDirPath, const std::string& dirName, const std::string& parentFolderId, HWND parent, class CTransferProgressDialog* pProgressDlg = nullptr, bool deleteUploaded = false);
 
     std::optional<ConflictAction> m_batchConflictAction;
 

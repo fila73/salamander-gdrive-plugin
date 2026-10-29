@@ -262,40 +262,14 @@ BOOL WINAPI CPluginFS::CopyOrMoveFromDiskToFS(BOOL copy, int mode, const char* f
             progressStarted = true;
         }
 
-        if (isDir)
+        // Move: the Upload* functions delete exactly what was uploaded (never skipped / failed items)
+        GDriveXfer::XferResult xr = isDir
+            ? UploadFolderRecursive(itemLocalPath, fileName, targetFolderId, parent, &progressDlg, !copy)
+            : UploadSingleItem(itemLocalPath, fileName, targetFolderId, parent, &progressDlg, !copy);
+        if (xr == GDriveXfer::XferResult::Failed)
         {
-            if (!UploadFolderRecursive(itemLocalPath, fileName, targetFolderId, parent, &progressDlg))
-            {
-                overallSuccess = FALSE;
-                break;
-            }
-        }
-        else
-        {
-            if (!UploadSingleItem(itemLocalPath, fileName, targetFolderId, parent, &progressDlg))
-            {
-                overallSuccess = FALSE;
-                break;
-            }
-        }
-
-        if (!copy && overallSuccess)
-        {
-            // If Move operation, delete source file or directory after successful upload
-            if (isDir)
-            {
-                SHFILEOPSTRUCTW fileOp = {0};
-                fileOp.wFunc = FO_DELETE;
-                std::wstring doubleNullTerm = itemLocalPath;
-                doubleNullTerm.push_back(L'\0');
-                fileOp.pFrom = doubleNullTerm.c_str();
-                fileOp.fFlags = FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI;
-                SHFileOperationW(&fileOp);
-            }
-            else
-            {
-                DeleteFileW(itemLocalPath.c_str());
-            }
+            overallSuccess = FALSE;
+            break;
         }
     }
 
@@ -487,8 +461,9 @@ bool CPluginFS::DownloadFolderRecursive(const GDriveApi::GDriveItem& folder, con
     return true;
 }
 
-bool CPluginFS::UploadSingleItem(const std::wstring& localPath, const std::string& fileName, const std::string& parentFolderId, HWND parent, CTransferProgressDialog* pProgressDlg)
+GDriveXfer::XferResult CPluginFS::UploadSingleItem(const std::wstring& localPath, const std::string& fileName, const std::string& parentFolderId, HWND parent, CTransferProgressDialog* pProgressDlg, bool deleteUploaded)
 {
+    using GDriveXfer::XferResult;
     LARGE_INTEGER localFileSize = {0};
     HANDLE hF = CreateFileW(localPath.c_str(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     if (hF != INVALID_HANDLE_VALUE)
@@ -548,11 +523,11 @@ bool CPluginFS::UploadSingleItem(const std::wstring& localPath, const std::strin
         if (act == ConflictAction::Cancel)
         {
             if (pProgressDlg) pProgressDlg->Cancel();
-            return false;
+            return XferResult::Failed;
         }
         if (act == ConflictAction::Skip)
         {
-            return true; // Skip file
+            return XferResult::Skipped; // not uploaded -> local source must be kept
         }
         if (act == ConflictAction::Overwrite)
         {
@@ -642,7 +617,7 @@ bool CPluginFS::UploadSingleItem(const std::wstring& localPath, const std::strin
         {
             SalamanderGeneral->SalMessageBox(parent, err.c_str(), LoadStr(IDS_PLUGINNAME), MB_OK | MB_ICONERROR);
         }
-        return false;
+        return XferResult::Failed;
     }
 
     std::string subPath = (m_currentPath == "/" ? "" : m_currentPath) + "/" + fileName;
@@ -659,13 +634,21 @@ bool CPluginFS::UploadSingleItem(const std::wstring& localPath, const std::strin
 
     GDriveCache::CacheManager::GetInstance().AddOrUpdateItem(parentFolderId, newItem);
 
-    return true;
+    if (deleteUploaded)
+    {
+        // Move: this file was uploaded successfully, remove the local copy
+        SetFileAttributesW(localPath.c_str(), FILE_ATTRIBUTE_NORMAL);
+        DeleteFileW(localPath.c_str());
+    }
+
+    return XferResult::Done;
 }
 
-bool CPluginFS::UploadFolderRecursive(const std::wstring& localDirPath, const std::string& dirName, const std::string& parentFolderId, HWND parent, CTransferProgressDialog* pProgressDlg)
+GDriveXfer::XferResult CPluginFS::UploadFolderRecursive(const std::wstring& localDirPath, const std::string& dirName, const std::string& parentFolderId, HWND parent, CTransferProgressDialog* pProgressDlg, bool deleteUploaded)
 {
+    using GDriveXfer::XferResult;
     if (pProgressDlg && pProgressDlg->IsCancelled())
-        return false;
+        return XferResult::Failed;
 
     // Check if folder(s) with this name already exist under parentFolderId
     std::vector<GDriveApi::GDriveItem> existingItems;
@@ -720,11 +703,11 @@ bool CPluginFS::UploadFolderRecursive(const std::wstring& localDirPath, const st
         if (act == ConflictAction::Cancel)
         {
             if (pProgressDlg) pProgressDlg->Cancel();
-            return false;
+            return XferResult::Failed;
         }
         if (act == ConflictAction::Skip)
         {
-            return true; // Skip this folder and all its contents
+            return XferResult::Skipped; // Skip this folder and all its contents (kept locally)
         }
         if (act == ConflictAction::Overwrite)
         {
@@ -783,7 +766,7 @@ bool CPluginFS::UploadFolderRecursive(const std::wstring& localDirPath, const st
             {
                 SalamanderGeneral->SalMessageBox(parent, err.c_str(), LoadStr(IDS_PLUGINNAME), MB_OK | MB_ICONERROR);
             }
-            return false;
+            return XferResult::Failed;
         }
 
         activeFolderId = newFolder.id;
@@ -804,16 +787,24 @@ bool CPluginFS::UploadFolderRecursive(const std::wstring& localDirPath, const st
         searchPattern += L"\\";
     searchPattern += L"*";
 
+    GDriveXfer::TreeOutcome outcome;
     WIN32_FIND_DATAW fd;
     HANDLE hFind = FindFirstFileW(searchPattern.c_str(), &fd);
-    if (hFind != INVALID_HANDLE_VALUE)
+    if (hFind == INVALID_HANDLE_VALUE)
+    {
+        // Cannot enumerate: an empty result would look like "all children uploaded"
+        DWORD fe = GetLastError();
+        if (fe != ERROR_FILE_NOT_FOUND)
+            return XferResult::Failed;
+    }
+    else
     {
         do
         {
             if (pProgressDlg && pProgressDlg->IsCancelled())
             {
                 FindClose(hFind);
-                return false;
+                return XferResult::Failed;
             }
 
             if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0)
@@ -826,28 +817,28 @@ bool CPluginFS::UploadFolderRecursive(const std::wstring& localDirPath, const st
 
             std::string itemUtf8Name = GDriveHttp::HttpClient::WideToUtf8(fd.cFileName);
 
-            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+            XferResult cr = (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                ? UploadFolderRecursive(itemLocalPath, itemUtf8Name, activeFolderId, parent, pProgressDlg, deleteUploaded)
+                : UploadSingleItem(itemLocalPath, itemUtf8Name, activeFolderId, parent, pProgressDlg, deleteUploaded);
+            if (cr == XferResult::Failed)
             {
-                if (!UploadFolderRecursive(itemLocalPath, itemUtf8Name, activeFolderId, parent, pProgressDlg))
-                {
-                    FindClose(hFind);
-                    return false;
-                }
+                FindClose(hFind);
+                return XferResult::Failed;
             }
-            else
-            {
-                if (!UploadSingleItem(itemLocalPath, itemUtf8Name, activeFolderId, parent, pProgressDlg))
-                {
-                    FindClose(hFind);
-                    return false;
-                }
-            }
+            outcome.Add(cr);
         } while (FindNextFileW(hFind, &fd));
 
         FindClose(hFind);
     }
 
-    return true;
+    if (deleteUploaded && outcome.ShouldRemoveSourceFolder())
+    {
+        // Only succeeds when the folder is really empty (never recursive delete)
+        SetFileAttributesW(localDirPath.c_str(), FILE_ATTRIBUTE_NORMAL);
+        RemoveDirectoryW(localDirPath.c_str());
+    }
+
+    return outcome.Result();
 }
 
 BOOL WINAPI CPluginFS::CopyOrMoveFromFS(BOOL copy, int mode, const char* fsName, HWND parent,
