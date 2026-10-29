@@ -295,8 +295,9 @@ BOOL WINAPI CPluginFS::CopyOrMoveFromDiskToFS(BOOL copy, int mode, const char* f
     return TRUE;
 }
 
-bool CPluginFS::DownloadSingleItem(const GDriveApi::GDriveItem& item, const std::wstring& targetDir, HWND parent, CTransferProgressDialog* pProgressDlg)
+GDriveXfer::XferResult CPluginFS::DownloadSingleItem(const GDriveApi::GDriveItem& item, const std::wstring& targetDir, HWND parent, CTransferProgressDialog* pProgressDlg)
 {
+    using GDriveXfer::XferResult;
     std::string fileName = item.name;
     if (item.isGoogleDoc && !item.exportExtension.empty())
     {
@@ -307,11 +308,9 @@ bool CPluginFS::DownloadSingleItem(const GDriveApi::GDriveItem& item, const std:
         }
     }
 
-    std::wstring wFileName = GDriveHttp::HttpClient::Utf8ToWide(fileName);
-    if (CfgSanitizeInvalidChars)
-    {
-        wFileName = GDriveHttp::HttpClient::SanitizeFileNameForLocalFsW(wFileName, (wchar_t)CfgSanitizeChar);
-    }
+    std::wstring wFileName;
+    if (!ResolveLocalNameOrReport(fileName, parent, wFileName))
+        return XferResult::Skipped; // unsafe remote name refused: not downloaded, remote source is kept
 
     std::wstring localPath = targetDir;
     if (!localPath.empty() && localPath.back() != L'\\')
@@ -351,11 +350,11 @@ bool CPluginFS::DownloadSingleItem(const GDriveApi::GDriveItem& item, const std:
         if (act == ConflictAction::Cancel)
         {
             if (pProgressDlg) pProgressDlg->Cancel();
-            return false;
+            return XferResult::Failed;
         }
         if (act == ConflictAction::Skip)
         {
-            return true; // Skip file
+            return XferResult::Skipped; // not downloaded -> remote source must be kept
         }
         if (act == ConflictAction::KeepBoth)
         {
@@ -402,29 +401,52 @@ bool CPluginFS::DownloadSingleItem(const GDriveApi::GDriveItem& item, const std:
     {
         SalamanderGeneral->SalMessageBox(parent, err.c_str(), LoadStr(IDS_PLUGINNAME), MB_OK | MB_ICONERROR);
     }
-    return success;
+    return success ? XferResult::Done : XferResult::Failed;
 }
 
-bool CPluginFS::DownloadFolderRecursive(const GDriveApi::GDriveItem& folder, const std::wstring& targetDir, HWND parent, CTransferProgressDialog* pProgressDlg, const std::set<std::string>* pPrecalculatedFolderIds)
+bool CPluginFS::ResolveLocalNameOrReport(const std::string& remoteNameUtf8, HWND parent, std::wstring& out)
 {
-    std::wstring wFolderName = GDriveHttp::HttpClient::Utf8ToWide(folder.name);
-    if (CfgSanitizeInvalidChars)
-    {
-        wFolderName = GDriveHttp::HttpClient::SanitizeFileNameForLocalFsW(wFolderName, (wchar_t)CfgSanitizeChar);
-    }
+    std::wstring w = GDriveHttp::HttpClient::Utf8ToWide(remoteNameUtf8);
+    if (GDriveXfer::ResolveLocalComponent(w, CfgSanitizeInvalidChars != FALSE, (wchar_t)(unsigned char)CfgSanitizeChar, out))
+        return true;
+
+    std::string msg = "Cannot save item with the name \"" + remoteNameUtf8 +
+                      "\" to disk: the name is not valid as a local file name.\n"
+                      "Enable \"Sanitize invalid characters\" in the plugin configuration to download it. The item was skipped.";
+    SalamanderGeneral->SalMessageBox(parent, GDriveHttp::HttpClient::Utf8ToAnsi(msg).c_str(), LoadStr(IDS_PLUGINNAME), MB_OK | MB_ICONEXCLAMATION);
+    return false;
+}
+
+GDriveXfer::XferResult CPluginFS::DownloadFolderRecursive(const GDriveApi::GDriveItem& folder, const std::wstring& targetDir, HWND parent, CTransferProgressDialog* pProgressDlg, const std::set<std::string>* pPrecalculatedFolderIds)
+{
+    using GDriveXfer::XferResult;
+    std::wstring wFolderName;
+    if (!ResolveLocalNameOrReport(folder.name, parent, wFolderName))
+        return XferResult::Skipped; // refused: whole subtree not downloaded, remote folder is kept
 
     std::wstring subDir = targetDir;
     if (!subDir.empty() && subDir.back() != L'\\')
         subDir += L"\\";
     subDir += wFolderName;
 
-    CreateDirectoryW(subDir.c_str(), NULL);
+    if (!CreateDirectoryW(subDir.c_str(), NULL))
+    {
+        DWORD ce = GetLastError();
+        DWORD ca = GetFileAttributesW(subDir.c_str());
+        bool isDirNow = (ca != INVALID_FILE_ATTRIBUTES && (ca & FILE_ATTRIBUTE_DIRECTORY));
+        if (ce != ERROR_ALREADY_EXISTS || !isDirNow)
+        {
+            std::string m = "Cannot create folder \"" + GDriveHttp::HttpClient::WideToUtf8(subDir) + "\".";
+            SalamanderGeneral->SalMessageBox(parent, GDriveHttp::HttpClient::Utf8ToAnsi(m).c_str(), LoadStr(IDS_PLUGINNAME), MB_OK | MB_ICONERROR);
+            return XferResult::Failed;
+        }
+    }
 
     std::vector<GDriveApi::GDriveItem> children;
     std::string err;
     if (!GDriveApi::ApiClient::GetInstance().ListFolder(folder.id, folder.driveId, folder.isSharedDrive, children, &err))
     {
-        return false;
+        return XferResult::Failed;
     }
 
     bool isPrecalculated = (pPrecalculatedFolderIds && pPrecalculatedFolderIds->find(folder.id) != pPrecalculatedFolderIds->end());
@@ -442,23 +464,20 @@ bool CPluginFS::DownloadFolderRecursive(const GDriveApi::GDriveItem& folder, con
         pProgressDlg->AddBatchItems(newItemsCount > 0 ? (newItemsCount - 1) : 0, newBytes);
     }
 
+    GDriveXfer::TreeOutcome outcome;
     for (const auto& child : children)
     {
         if (pProgressDlg && pProgressDlg->IsCancelled())
-            return false;
+            return XferResult::Failed;
 
-        if (child.isFolder)
-        {
-            if (!DownloadFolderRecursive(child, subDir, parent, pProgressDlg, pPrecalculatedFolderIds))
-                return false;
-        }
-        else
-        {
-            if (!DownloadSingleItem(child, subDir, parent, pProgressDlg))
-                return false;
-        }
+        XferResult cr = child.isFolder
+            ? DownloadFolderRecursive(child, subDir, parent, pProgressDlg, pPrecalculatedFolderIds)
+            : DownloadSingleItem(child, subDir, parent, pProgressDlg);
+        if (cr == XferResult::Failed)
+            return XferResult::Failed;
+        outcome.Add(cr);
     }
-    return true;
+    return outcome.Result(); // Done only if every child was downloaded
 }
 
 GDriveXfer::XferResult CPluginFS::UploadSingleItem(const std::wstring& localPath, const std::string& fileName, const std::string& parentFolderId, HWND parent, CTransferProgressDialog* pProgressDlg, bool deleteUploaded)
@@ -1080,27 +1099,25 @@ BOOL WINAPI CPluginFS::CopyOrMoveFromFS(BOOL copy, int mode, const char* fsName,
 
             if (targetItem->isFolder)
             {
-                if (!DownloadFolderRecursive(*targetItem, wTargetDir, parent, &progressDlg, &precalculatedFolderIds))
+                GDriveXfer::XferResult xr = DownloadFolderRecursive(*targetItem, wTargetDir, parent, &progressDlg, &precalculatedFolderIds);
+                if (xr == GDriveXfer::XferResult::Failed)
                 {
                     success = FALSE;
                     break;
                 }
-                else
-                {
+                if (GDriveXfer::ShouldDeleteSource(xr))
                     itemsToTrash.emplace_back(f->Name, targetItem->id);
-                }
             }
             else
             {
-                if (!DownloadSingleItem(*targetItem, wTargetDir, parent, &progressDlg))
+                GDriveXfer::XferResult xr = DownloadSingleItem(*targetItem, wTargetDir, parent, &progressDlg);
+                if (xr == GDriveXfer::XferResult::Failed)
                 {
                     success = FALSE;
                     break;
                 }
-                else
-                {
+                if (GDriveXfer::ShouldDeleteSource(xr))
                     itemsToTrash.emplace_back(f->Name, targetItem->id);
-                }
             }
         }
 

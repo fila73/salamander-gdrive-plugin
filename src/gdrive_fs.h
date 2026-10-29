@@ -224,8 +224,11 @@ private:
 
     const GDriveApi::GDriveItem* FindItemByPanelName(const char* panelName) const;
     bool ResolveCurrentFolderId();
-    bool DownloadSingleItem(const GDriveApi::GDriveItem& item, const std::wstring& targetDir, HWND parent, class CTransferProgressDialog* pProgressDlg = nullptr);
-    bool DownloadFolderRecursive(const GDriveApi::GDriveItem& folder, const std::wstring& targetDir, HWND parent, class CTransferProgressDialog* pProgressDlg = nullptr, const std::set<std::string>* pPrecalculatedFolderIds = nullptr);
+    // Maps a remote name to a safe local path component (sanitizes if configured, else refuses unsafe names
+    // with a message box listing the name). Returns false when refused.
+    bool ResolveLocalNameOrReport(const std::string& remoteNameUtf8, HWND parent, std::wstring& out);
+    GDriveXfer::XferResult DownloadSingleItem(const GDriveApi::GDriveItem& item, const std::wstring& targetDir, HWND parent, class CTransferProgressDialog* pProgressDlg = nullptr);
+    GDriveXfer::XferResult DownloadFolderRecursive(const GDriveApi::GDriveItem& folder, const std::wstring& targetDir, HWND parent, class CTransferProgressDialog* pProgressDlg = nullptr, const std::set<std::string>* pPrecalculatedFolderIds = nullptr);
     // deleteUploaded (Move): local files are deleted right after they were uploaded; a local folder is
     // removed (RemoveDirectoryW, only if empty) only when every child was uploaded. Skipped items stay.
     GDriveXfer::XferResult UploadSingleItem(const std::wstring& localPath, const std::string& fileName, const std::string& parentFolderId, HWND parent, class CTransferProgressDialog* pProgressDlg = nullptr, bool deleteUploaded = false);
