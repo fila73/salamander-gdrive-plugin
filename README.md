@@ -96,7 +96,7 @@ A full-featured filesystem, management, and viewer plugin for **Open Salamander*
                ├── english/gdrive.chm
                └── czech/gdrive.chm
    ```
-   Salamander opens plugin help only from its own `help\<language>` folders, so also copy `help\english\gdrive.chm` and `help\czech\gdrive.chm` into `help\english` and `help\czech` of your Salamander installation (next to `salamand.chm`).
+   Keep the `help` folder inside `plugins\gdrive`. The plugin opens its help itself: `help\czech\gdrive.chm` when the plugin runs in Czech (`czech.slg` loaded), otherwise `help\english\gdrive.chm`. It falls back to the English file and then to Salamander's own `help\<language>` folders; if no file is found it shows a message with the expected folder. Nothing needs to be copied into Salamander's `help` folder.
 3. Open **Open Salamander**, go to **Plugins → Plugins Manager...**, click **Add...**, and select `gdrive.spl`.
 4. In either panel, press **Alt+F1** or **Alt+F2** and select **gdrive:**.
 5. In **Plugins → Google Drive → Configuration...**, add your account and configure cache settings.
@@ -146,7 +146,7 @@ Output: `build\Release_x64\help\english\gdrive.chm` and `build\Release_x64\help\
 The file version of `gdrive.spl` comes from `VERSINFO_MAJOR/MINORA/MINORB` in `src\versinfo.rh2` (0 / 6 / 0 displays as `0.6 (x64)`). It must equal the release tag, because the Samandarin updater compares it with the catalog.
 
 ### Release package layout
-Zip the folder `gdrive\` containing `gdrive.spl`, `lang\*.slg`, `help\english\gdrive.chm`, `help\czech\gdrive.chm`, `README.md`, `README_CZ.md` and `LICENSE`.
+After building the plugin and both CHMs, `build\Release_x64\` already has the release layout (`gdrive.spl`, `lang\*.slg`, `help\english\gdrive.chm`, `help\czech\gdrive.chm`). Copy these into a folder `gdrive\` together with `README.md`, `README_CZ.md` and `LICENSE` and zip that folder, so the archive extracts to `plugins\gdrive\help\<language>\gdrive.chm` (the `obj` folder is not part of the release).
 
 ---
 

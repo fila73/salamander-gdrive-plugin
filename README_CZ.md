@@ -96,7 +96,7 @@ Plnohodnotný souborový plugin pro správce souborů **Open Salamander** (a Dar
                ├── english/gdrive.chm
                └── czech/gdrive.chm
    ```
-   Salamander otevírá nápovědu pluginů jen ze svých složek `help\<jazyk>`, proto zkopírujte také `help\english\gdrive.chm` a `help\czech\gdrive.chm` do složek `help\english` a `help\czech` v instalaci Salamanderu (vedle `salamand.chm`).
+   Složku `help` ponechte uvnitř `plugins\gdrive`. Plugin otevírá nápovědu sám: `help\czech\gdrive.chm`, když běží česky (načten `czech.slg`), jinak `help\english\gdrive.chm`. Pokud soubor chybí, použije anglický a pak složky `help\<jazyk>` samotného Salamanderu; když nenajde nic, zobrazí zprávu s očekávanou složkou. Do složky `help` Salamanderu není třeba nic kopírovat.
 3. Spusťte **Open Salamander**, přejděte do **Plugins → Plugins Manager...**, klikněte na **Add...** a vyberte `gdrive.spl`.
 4. V panelu stiskněte **Alt+F1** nebo **Alt+F2** a zvolte disk **gdrive:**.
 5. V menu **Plugins → Google Disk → Nastavení...** přidejte svůj Google účet.
@@ -148,7 +148,7 @@ Výstup: `build\Release_x64\help\english\gdrive.chm` a `build\Release_x64\help\c
 Verze souboru `gdrive.spl` vychází z `VERSINFO_MAJOR/MINORA/MINORB` v `src\versinfo.rh2` (0 / 6 / 0 se zobrazí jako `0.6 (x64)`). Musí se shodovat s tagem vydání, protože updater Samandarinu ji porovnává s katalogem.
 
 ### Struktura balíčku vydání
-Zabalte složku `gdrive\` obsahující `gdrive.spl`, `lang\*.slg`, `help\english\gdrive.chm`, `help\czech\gdrive.chm`, `README.md`, `README_CZ.md` a `LICENSE`.
+Po sestavení pluginu a obou CHM má `build\Release_x64\` už rozložení vydání (`gdrive.spl`, `lang\*.slg`, `help\english\gdrive.chm`, `help\czech\gdrive.chm`). Zkopírujte je do složky `gdrive\` spolu s `README.md`, `README_CZ.md` a `LICENSE` a tuto složku zabalte, aby se archiv rozbalil do `plugins\gdrive\help\<jazyk>\gdrive.chm` (složka `obj` do vydání nepatří).
 
 ---
 

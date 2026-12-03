@@ -24,12 +24,14 @@
 <p>The app is still in <i>Testing</i> status, where Google expires refresh tokens after 7 days. Use <b>Publish app</b> on the <b>Audience</b> page.</p>
 <h2>"Google Drive API has not been used in project ... or it is disabled"</h2>
 <p>Enable the Google Drive API in the project that owns the client, see step 2 in <a href="credentials.htm">Obtaining Google API credentials</a>. Changes may take a few minutes to apply.</p>
-<h2>The browser does not open or the plugin waits forever</h2>
-<p>Cancel the <i>Google Drive Sign In</i> window and try again. Make sure no firewall or security software blocks local connections to <code>127.0.0.1</code>; the browser's final redirect goes there.</p>
+<h2>The browser does not open or the sign-in does not finish</h2>
+<p>During sign-in Salamander waits for the browser for at most 120 seconds; closing the browser does not end the wait sooner, so wait for the timeout message and try again. Make sure no firewall or security software blocks local connections to <code>127.0.0.1</code>; the browser's final redirect goes there.</p>
+<h2>"Your Google Drive sign-in has expired"</h2>
+<p>Google no longer accepts the stored sign-in (password change, revoked access, or the 7-day limit of apps in <i>Testing</i>). Answer <b>Yes</b> to the question to sign in again. If you answered <b>No</b>, the panel only shows this message; choose <b>Plugins &gt; Google Drive &gt; Open Google Drive</b> to sign in.</p>
 <h2>The panel shows outdated content</h2>
 <p>Press Ctrl+R. If it persists, use <b>Clear Cache for Active Account</b> on the <b>Cache &amp; Sync</b> page.</p>
 <h2>The help does not open</h2>
-<p>Salamander looks for plugin help in its own <code>help\english</code> or <code>help\czech</code> folder (see <a href="install.htm">Installation</a>); <code>gdrive.chm</code> must be placed there. If the file was downloaded from the internet, open its Properties and click <b>Unblock</b>.</p>
+<p>The plugin looks for <code>gdrive.chm</code> in <code>plugins\gdrive\help\czech</code> (Czech) or <code>plugins\gdrive\help\english</code>, falls back to the English file, and finally to Salamander's own <code>help\czech</code> / <code>help\english</code> folders. If none exists, it shows a message with the expected folder. If the file was downloaded from the internet, open its Properties and click <b>Unblock</b>.</p>
 <h2>Reporting a problem</h2>
 <p>Enable debug logging (<a href="config_cache.htm">Cache &amp; Sync</a>), reproduce the problem, and attach <code>gdrive_debug.log</code> (after removing private names) to an issue on the plugin's GitHub page.</p>
 </div>

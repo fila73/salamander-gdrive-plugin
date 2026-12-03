@@ -24,12 +24,14 @@
 <p>Aplikace je stále ve stavu <i>Testing</i>, kdy Google obnovovací tokeny po 7 dnech ruší. Na stránce <b>Audience</b> použijte <b>Publish app</b>.</p>
 <h2>"Google Drive API has not been used in project ... or it is disabled"</h2>
 <p>Zapněte Google Drive API v projektu, kterému klient patří, viz krok 2 v kapitole <a href="credentials.htm">Získání přístupových údajů ke Google API</a>. Změna se může projevit až po několika minutách.</p>
-<h2>Prohlížeč se neotevře nebo plugin čeká donekonečna</h2>
-<p>Zrušte okno <i>Přihlášení ke Google Disku</i> a zkuste to znovu. Ujistěte se, že firewall ani bezpečnostní software neblokuje místní spojení na <code>127.0.0.1</code>; tam směřuje závěrečné přesměrování prohlížeče.</p>
+<h2>Prohlížeč se neotevře nebo přihlášení nedoběhne</h2>
+<p>Při přihlašování Salamander čeká na prohlížeč nejvýše 120 sekund; zavření prohlížeče čekání nezkrátí, vyčkejte proto na hlášení o vypršení času a zkuste to znovu. Ujistěte se, že firewall ani bezpečnostní software neblokuje místní spojení na <code>127.0.0.1</code>; tam směřuje závěrečné přesměrování prohlížeče.</p>
+<h2>"Přihlášení ke Google Disku vypršelo"</h2>
+<p>Google už uložené přihlášení nepřijímá (změna hesla, odebraný přístup nebo sedmidenní limit aplikací ve stavu <i>Testing</i>). Na otázku odpovězte <b>Ano</b> a přihlaste se znovu. Pokud jste odpověděli <b>Ne</b>, panel jen zobrazí tuto zprávu; přihlásíte se příkazem <b>Plugins &gt; Google Disk &gt; Otevřít Google Disk</b>.</p>
 <h2>Panel zobrazuje zastaralý obsah</h2>
 <p>Stiskněte Ctrl+R. Pokud to nepomůže, použijte na stránce <b>Mezipaměť a synchronizace</b> tlačítko <b>Vymazat mezipaměť aktivního účtu</b>.</p>
 <h2>Nápověda se neotevře</h2>
-<p>Salamander hledá nápovědu pluginů ve své složce <code>help\english</code> nebo <code>help\czech</code> (viz <a href="install.htm">Instalace</a>); soubor <code>gdrive.chm</code> musí být tam. Pokud byl soubor stažen z internetu, otevřete jeho Vlastnosti a klepněte na <b>Odblokovat</b>.</p>
+<p>Plugin hledá <code>gdrive.chm</code> ve složce <code>plugins\gdrive\help\czech</code> (česky) nebo <code>plugins\gdrive\help\english</code>, pak použije anglický soubor a nakonec složky <code>help\czech</code> / <code>help\english</code> samotného Salamanderu. Pokud soubor nenajde nikde, zobrazí zprávu s očekávanou složkou. Pokud byl soubor stažen z internetu, otevřete jeho Vlastnosti a klepněte na <b>Odblokovat</b>.</p>
 <h2>Hlášení problému</h2>
 <p>Zapněte ladicí logování (<a href="config_cache.htm">Mezipaměť a synchronizace</a>), problém zopakujte a přiložte <code>gdrive_debug.log</code> (po odstranění soukromých názvů) k hlášení na GitHubu pluginu.</p>
 </div>
