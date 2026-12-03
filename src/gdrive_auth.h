@@ -49,6 +49,10 @@ enum class SignInMode
 class AuthManager
 {
 public:
+    static std::string UrlDecode(const std::string& in);
+    // Windows DPAPI (current user) protection for secrets stored in the registry
+    static bool ProtectSecret(const std::string& plainText, std::vector<BYTE>& outBytes);
+    static bool UnprotectSecret(const BYTE* data, DWORD size, std::string& outPlainText);
     static AuthManager& GetInstance();
 
     // Salamander's main thread (captured at plugin entry); prompts and browser sign-in run only there.
@@ -79,7 +83,11 @@ public:
 
     const std::string& GetClientId() const { return m_clientId; }
     void SetClientId(const std::string& id);
-    const std::string& GetClientSecret() const { return m_clientSecret; }
+    std::string GetClientSecret() const
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return m_clientSecret;
+    }
     void SetClientSecret(const std::string& secret);
 
     const AuthTokens& GetTokens() const { return m_tokens; }
@@ -92,7 +100,7 @@ private:
     std::string m_clientId;
     std::string m_clientSecret;
     AuthTokens m_tokens;
-    std::mutex m_mutex;
+    mutable std::mutex m_mutex;
     std::set<std::string> m_declinedAccounts; // lower-case e-mails whose re-sign-in prompt the user declined
     bool m_reauthPending = false;             // active account is known but its refresh token is gone
     bool m_signInErrorReported = false;
@@ -102,12 +110,12 @@ private:
     bool IsDeclinedLocked() const;
     void OnSignedInLocked();
     bool RefreshAccessTokenInternal(std::string* errorOut = nullptr);
-    bool FetchUserInfo(const std::string& accessToken);
+    // HTTP only: does not touch m_tokens and must be called without m_mutex held
+    static bool FetchUserInfo(const std::string& accessToken, std::string& email, std::string& name);
 
     static std::string GenerateRandomString(size_t length);
     static std::string ComputePkceChallenge(const std::string& verifier);
     static std::string Base64UrlEncode(const unsigned char* data, size_t length);
-    static std::string UrlDecode(const std::string& in);
 };
 
 } // namespace GDriveAuth

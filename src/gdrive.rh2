@@ -200,5 +200,6 @@
 #define IDS_AUTH_TIMEOUT                         2303
 #define IDS_AUTH_DENIED                          2304
 #define IDS_HELP_NOT_FOUND                       2305
+#define IDS_AUTH_IN_PROGRESS                     2306
 
 #endif // __GDRIVE_RH2

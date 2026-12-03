@@ -229,6 +229,7 @@ BEGIN
     IDS_MENU_CONFIG             "&Nastavení..."
     IDS_MENU_HELP               "Ná&pověda..."
     IDS_AUTH_EXPIRED_PROMPT     "Přihlášení ke Google Disku vypršelo nebo bylo zrušeno.\n\nPřihlásit se znovu?"
+    IDS_AUTH_IN_PROGRESS        "Přihlašování ke Google Disku už probíhá. Nejprve ho dokončete (odpovězte na dotaz nebo se přihlaste v prohlížeči) a pak to zkuste znovu."
     IDS_AUTH_EXPIRED_DECLINED   "Přihlášení ke Google Disku vypršelo.\n\nZnovu se přihlásíte příkazem Otevřít Google Disk v nabídce pluginu Google Disk."
     IDS_AUTH_NOT_SIGNED_IN      "Nejste přihlášeni ke Google Disku.\n\nPřihlásíte se příkazem Otevřít Google Disk v nabídce pluginu Google Disk."
     IDS_AUTH_TIMEOUT            "Přihlášení ve webovém prohlížeči nebylo dokončeno do 120 sekund."

@@ -57,6 +57,16 @@ static bool DpapiDecrypt(const BYTE* pData, DWORD cbData, std::string& outPlainT
     return true;
 }
 
+bool AuthManager::ProtectSecret(const std::string& plainText, std::vector<BYTE>& outBytes)
+{
+    return DpapiEncrypt(plainText, L"Google Drive Client Secret", outBytes);
+}
+
+bool AuthManager::UnprotectSecret(const BYTE* data, DWORD size, std::string& outPlainText)
+{
+    return DpapiDecrypt(data, size, outPlainText);
+}
+
 static std::wstring MakeSafeAccountKey(const std::string& email)
 {
     std::string safe = email.empty() ? "default" : email;
@@ -125,6 +135,7 @@ bool AuthManager::IsAuthenticated()
 
 std::string AuthManager::GetAccountDisplay() const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     if (!m_tokens.accountEmail.empty())
         return m_tokens.accountEmail;
     if (!m_tokens.accountName.empty())
@@ -134,6 +145,45 @@ std::string AuthManager::GetAccountDisplay() const
     return "Not connected";
 }
 
+
+// value of "state" in "GET /oauth2callback?...", URL-decoded; empty when missing
+static std::string CallbackState(const std::string& request)
+{
+    size_t start = 20; // after "GET /oauth2callback?"
+    size_t end = request.find_first_of(" \r\n", start);
+    std::string query = request.substr(start, end == std::string::npos ? std::string::npos : end - start);
+    size_t pos = 0;
+    while (pos <= query.size())
+    {
+        size_t amp = query.find('&', pos);
+        std::string param = query.substr(pos, amp == std::string::npos ? std::string::npos : amp - pos);
+        if (param.compare(0, 6, "state=") == 0)
+            return AuthManager::UrlDecode(param.substr(6));
+        if (amp == std::string::npos)
+            break;
+        pos = amp + 1;
+    }
+    return std::string();
+}
+
+static std::string HtmlEscape(const std::string& in)
+{
+    std::string out;
+    out.reserve(in.size());
+    for (char ch : in)
+    {
+        switch (ch)
+        {
+        case '&': out += "&amp;"; break;
+        case '<': out += "&lt;"; break;
+        case '>': out += "&gt;"; break;
+        case '"': out += "&quot;"; break;
+        case '\'': out += "&#39;"; break;
+        default: out += ch;
+        }
+    }
+    return out;
+}
 
 // Refresh failed because the grant is gone (expired / revoked / password changed): only a new sign-in helps.
 static bool IsReauthRequired(const std::string& body)
@@ -250,7 +300,7 @@ std::string AuthManager::PromptReauth(std::string* errorOut)
     }
     if (s_signInActive.exchange(true))
     {
-        if (errorOut) *errorOut = LoadStr(IDS_AUTH_EXPIRED_DECLINED);
+        if (errorOut) *errorOut = LoadStr(IDS_AUTH_IN_PROGRESS);
         return "";
     }
     {
@@ -380,11 +430,16 @@ std::string AuthManager::GetValidAccessToken(std::string* errorOut)
 
         {
             std::lock_guard<std::mutex> lock(m_mutex);
-            m_tokens.accessToken = newAccessToken;
-            m_tokens.expiresAt = now + expiresIn;
+            if (m_tokens.refreshToken == refreshToken)
+            {
+                m_tokens.accessToken = newAccessToken;
+                m_tokens.expiresAt = now + expiresIn;
+                return newAccessToken;
+            }
         }
-
-        return newAccessToken;
+        // the account was switched (or re-signed in) during the refresh: this token belongs to the
+        // previous session, so drop it and get one for the account that is active now
+        return GetValidAccessToken(errorOut);
     }
 
     // no token: after an expiry detected on a worker thread the next main-thread call asks here
@@ -534,7 +589,7 @@ std::string AuthManager::ComputePkceChallenge(const std::string& verifier)
     return Base64UrlEncode(hash, sizeof(hash));
 }
 
-bool AuthManager::FetchUserInfo(const std::string& accessToken)
+bool AuthManager::FetchUserInfo(const std::string& accessToken, std::string& email, std::string& name)
 {
     GDriveHttp::HttpClient http;
     auto resp = http.Get("https://www.googleapis.com/drive/v3/about?fields=user", accessToken);
@@ -544,8 +599,8 @@ bool AuthManager::FetchUserInfo(const std::string& accessToken)
         if (json.IsObject() && json.Has("user"))
         {
             const auto& user = json.GetObject("user");
-            m_tokens.accountEmail = user.GetString("emailAddress");
-            m_tokens.accountName = user.GetString("displayName");
+            email = user.GetString("emailAddress");
+            name = user.GetString("displayName");
             return true;
         }
     }
@@ -572,15 +627,20 @@ bool AuthManager::LaunchInteractiveAuth(HWND hParent, std::string* errorOut)
     } activeGuard;
     if (!activeGuard.owner)
     {
-        if (errorOut) *errorOut = LoadStr(IDS_STATUS_AUTH_FAILED);
+        // the "sign in again?" question or another browser sign-in is open
+        if (errorOut) *errorOut = LoadStr(IDS_AUTH_IN_PROGRESS);
         return false;
     }
+    std::string clientId;
+    std::string clientSecret;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_signInErrorReported = false; // a new attempt reports its own failure
+        clientId = m_clientId;
+        clientSecret = m_clientSecret;
     }
 
-    if (m_clientId.empty())
+    if (clientId.empty())
     {
         if (errorOut) *errorOut = LoadStr(IDS_ERR_NO_CLIENT_ID);
         return false;
@@ -643,7 +703,7 @@ bool AuthManager::LaunchInteractiveAuth(HWND hParent, std::string* errorOut)
 
     // Build Google OAuth authorization URL
     std::string authUrl = "https://accounts.google.com/o/oauth2/v2/auth?"
-                          "client_id=" + GDriveHttp::HttpClient::UrlEncode(m_clientId) +
+                          "client_id=" + GDriveHttp::HttpClient::UrlEncode(clientId) +
                           "&redirect_uri=" + GDriveHttp::HttpClient::UrlEncode(redirectUri) +
                           "&response_type=code" +
                           "&scope=" + GDriveHttp::HttpClient::UrlEncode(kOAuthScope) +
@@ -718,7 +778,9 @@ bool AuthManager::LaunchInteractiveAuth(HWND hParent, std::string* errorOut)
                 i++;
                 continue;
             }
-            if (c.data.compare(0, 20, "GET /oauth2callback?") == 0)
+            // only the redirect carrying our own state ends the wait (also for error=...); anything
+            // else, e.g. a stale or forged callback, gets 404 and the wait goes on
+            if (c.data.compare(0, 20, "GET /oauth2callback?") == 0 && CallbackState(c.data) == state)
             {
                 clientSock = c.sock;
                 requestStr = c.data;
@@ -809,7 +871,8 @@ bool AuthManager::LaunchInteractiveAuth(HWND hParent, std::string* errorOut)
                    "h2{color:#d93025;margin-top:0;}p{font-size:16px;line-height:1.5;}</style></head>"
                    "<body><div class='card'>"
                    "<h2>&#x274C; Authentication Failed</h2>"
-                   "<p>" + (authError.empty() ? "State mismatch or invalid authorization code." : authError) + "</p>"
+                   "<p>" + (authError.empty() ? std::string("State mismatch or invalid authorization code.")
+                                              : HtmlEscape(UrlDecode(authError))) + "</p>"
                    "</div></body></html>";
     }
 
@@ -841,10 +904,10 @@ bool AuthManager::LaunchInteractiveAuth(HWND hParent, std::string* errorOut)
 
     // Exchange auth code for tokens via HTTPS POST
     GDriveHttp::HttpClient http;
-    std::string postBody = "client_id=" + GDriveHttp::HttpClient::UrlEncode(m_clientId);
-    if (!m_clientSecret.empty())
+    std::string postBody = "client_id=" + GDriveHttp::HttpClient::UrlEncode(clientId);
+    if (!clientSecret.empty())
     {
-        postBody += "&client_secret=" + GDriveHttp::HttpClient::UrlEncode(m_clientSecret);
+        postBody += "&client_secret=" + GDriveHttp::HttpClient::UrlEncode(clientSecret);
     }
     postBody += "&code=" + GDriveHttp::HttpClient::UrlEncode(authCode) +
                 "&code_verifier=" + GDriveHttp::HttpClient::UrlEncode(codeVerifier) +
@@ -866,23 +929,30 @@ bool AuthManager::LaunchInteractiveAuth(HWND hParent, std::string* errorOut)
         return false;
     }
 
+    std::string newAccessToken = json.GetString("access_token");
+    std::string newRefreshToken = json.Has("refresh_token") ? json.GetString("refresh_token") : std::string();
+    int expiresIn = json.GetInt("expires_in", 3600);
+
+    // the user info request runs without the lock
+    std::string email, name;
+    bool haveUser = FetchUserInfo(newAccessToken, email, name);
+
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        m_tokens.accessToken = json.GetString("access_token");
-        if (json.Has("refresh_token"))
-        {
-            m_tokens.refreshToken = json.GetString("refresh_token");
-        }
-        int expiresIn = json.GetInt("expires_in", 3600);
-
+        m_tokens.accessToken = newAccessToken;
+        if (!newRefreshToken.empty())
+            m_tokens.refreshToken = newRefreshToken;
         auto now = std::chrono::duration_cast<std::chrono::seconds>(
             std::chrono::system_clock::now().time_since_epoch()).count();
         m_tokens.expiresAt = now + expiresIn;
-
-        FetchUserInfo(m_tokens.accessToken);
-        SaveTokens();
+        if (haveUser)
+        {
+            m_tokens.accountEmail = email;
+            m_tokens.accountName = name;
+        }
         OnSignedInLocked();
     }
+    SaveTokens();
 
     return true;
 }
@@ -915,20 +985,30 @@ void AuthManager::Logout()
 
 bool AuthManager::SaveTokens()
 {
-    if (m_tokens.refreshToken.empty())
+    // snapshot under the lock, registry I/O outside it
+    AuthTokens tokens;
+    std::string clientIdSnap;
+    std::string clientSecretSnap;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        tokens = m_tokens;
+        clientIdSnap = m_clientId;
+        clientSecretSnap = m_clientSecret;
+    }
+    if (tokens.refreshToken.empty())
         return false;
 
     // Encrypt refresh token with Windows DPAPI
     std::vector<BYTE> encRefresh;
-    if (!DpapiEncrypt(m_tokens.refreshToken, L"Google Drive Refresh Token", encRefresh))
+    if (!DpapiEncrypt(tokens.refreshToken, L"Google Drive Refresh Token", encRefresh))
     {
         return false;
     }
 
     std::vector<BYTE> encSecret;
-    if (!m_clientSecret.empty())
+    if (!clientSecretSnap.empty())
     {
-        DpapiEncrypt(m_clientSecret, L"Google Drive Client Secret", encSecret);
+        DpapiEncrypt(clientSecretSnap, L"Google Drive Client Secret", encSecret);
     }
 
     // 1. Save main plugin config (ClientId, EncryptedClientSecret, ActiveAccount)
@@ -936,7 +1016,7 @@ bool AuthManager::SaveTokens()
     DWORD disposition = 0;
     if (RegCreateKeyExW(HKEY_CURRENT_USER, kRegSubKey, 0, NULL, 0, KEY_WRITE, NULL, &hKeyMain, &disposition) == ERROR_SUCCESS)
     {
-        std::wstring wClientId = GDriveHttp::HttpClient::Utf8ToWide(m_clientId);
+        std::wstring wClientId = GDriveHttp::HttpClient::Utf8ToWide(clientIdSnap);
         RegSetValueExW(hKeyMain, kRegValClientId, 0, REG_SZ, (const BYTE*)wClientId.c_str(), (DWORD)(wClientId.length() + 1) * sizeof(wchar_t));
 
         if (!encSecret.empty())
@@ -945,9 +1025,9 @@ bool AuthManager::SaveTokens()
             RegDeleteValueW(hKeyMain, kRegValClientSecret); // Remove legacy plaintext if present
         }
 
-        if (!m_tokens.accountEmail.empty())
+        if (!tokens.accountEmail.empty())
         {
-            std::wstring wEmail = GDriveHttp::HttpClient::Utf8ToWide(m_tokens.accountEmail);
+            std::wstring wEmail = GDriveHttp::HttpClient::Utf8ToWide(tokens.accountEmail);
             RegSetValueExW(hKeyMain, kRegValActiveAccount, 0, REG_SZ, (const BYTE*)wEmail.c_str(), (DWORD)(wEmail.length() + 1) * sizeof(wchar_t));
         }
 
@@ -955,27 +1035,27 @@ bool AuthManager::SaveTokens()
     }
 
     // 2. Save under Accounts\<safe_email>
-    if (!m_tokens.accountEmail.empty())
+    if (!tokens.accountEmail.empty())
     {
-        std::wstring wSafeKey = MakeSafeAccountKey(m_tokens.accountEmail);
+        std::wstring wSafeKey = MakeSafeAccountKey(tokens.accountEmail);
         std::wstring accSubKey = std::wstring(kRegAccountsSubKey) + L"\\" + wSafeKey;
         HKEY hKeyAcc = NULL;
         if (RegCreateKeyExW(HKEY_CURRENT_USER, accSubKey.c_str(), 0, NULL, 0, KEY_WRITE, NULL, &hKeyAcc, &disposition) == ERROR_SUCCESS)
         {
             RegSetValueExW(hKeyAcc, kRegValRefreshToken, 0, REG_BINARY, encRefresh.data(), (DWORD)encRefresh.size());
 
-            std::wstring wEmail = GDriveHttp::HttpClient::Utf8ToWide(m_tokens.accountEmail);
+            std::wstring wEmail = GDriveHttp::HttpClient::Utf8ToWide(tokens.accountEmail);
             RegSetValueExW(hKeyAcc, kRegValAccountEmail, 0, REG_SZ, (const BYTE*)wEmail.c_str(), (DWORD)(wEmail.length() + 1) * sizeof(wchar_t));
 
-            if (!m_tokens.accountName.empty())
+            if (!tokens.accountName.empty())
             {
-                std::wstring wName = GDriveHttp::HttpClient::Utf8ToWide(m_tokens.accountName);
+                std::wstring wName = GDriveHttp::HttpClient::Utf8ToWide(tokens.accountName);
                 RegSetValueExW(hKeyAcc, kRegValAccountName, 0, REG_SZ, (const BYTE*)wName.c_str(), (DWORD)(wName.length() + 1) * sizeof(wchar_t));
             }
 
-            if (!m_clientId.empty())
+            if (!clientIdSnap.empty())
             {
-                std::wstring wCid = GDriveHttp::HttpClient::Utf8ToWide(m_clientId);
+                std::wstring wCid = GDriveHttp::HttpClient::Utf8ToWide(clientIdSnap);
                 RegSetValueExW(hKeyAcc, kRegValClientId, 0, REG_SZ, (const BYTE*)wCid.c_str(), (DWORD)(wCid.length() + 1) * sizeof(wchar_t));
             }
 
@@ -988,7 +1068,7 @@ bool AuthManager::SaveTokens()
             RegCloseKey(hKeyAcc);
         }
 
-        GDriveCache::CacheManager::GetInstance().SetCurrentAccount(m_tokens.accountEmail);
+        GDriveCache::CacheManager::GetInstance().SetCurrentAccount(tokens.accountEmail);
     }
 
     return true;
