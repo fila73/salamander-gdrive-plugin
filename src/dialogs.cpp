@@ -500,7 +500,7 @@ void OnAbout(HWND hParent)
              "%s",
              LoadStr(IDS_PLUGINNAME), VERSINFO_VERSION,
              LoadStr(IDS_PLUGIN_DESCRIPTION),
-             VERSINFO_COPYRIGHT);
+             VERSINFO_COPYRIGHT_TEXT);
     SalamanderGeneral->SalMessageBox(hParent, buf, LoadStr(IDS_ABOUT), MB_OK | MB_ICONINFORMATION);
 }
 
