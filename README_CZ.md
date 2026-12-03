@@ -82,26 +82,31 @@ Plnohodnotný souborový plugin pro správce souborů **Open Salamander** (a Dar
 
 ## 🚀 Instalace
 
-1. Stáhněte nejnovější archiv `salamander-gdrive-plugin-v0.4.zip` ze sekce [GitHub Releases](https://github.com/fila73/salamander-gdrive-plugin/releases).
+1. Stáhněte nejnovější archiv `salamander-gdrive-plugin-v0.6-x64.zip` ze sekce [GitHub Releases](https://github.com/fila73/salamander-gdrive-plugin/releases).
 2. Rozbalte soubory do adresáře `plugins\gdrive` v instalaci Open Salamandera:
    ```
    Open Salamander/
    └── plugins/
        └── gdrive/
            ├── gdrive.spl
-           └── lang/
-               ├── english.slg
-               └── czech.slg
+           ├── lang/
+           │   ├── english.slg
+           │   └── czech.slg
+           └── help/
+               ├── english/gdrive.chm
+               └── czech/gdrive.chm
    ```
+   Salamander otevírá nápovědu pluginů jen ze svých složek `help\<jazyk>`, proto zkopírujte také `help\english\gdrive.chm` a `help\czech\gdrive.chm` do složek `help\english` a `help\czech` v instalaci Salamanderu (vedle `salamand.chm`).
 3. Spusťte **Open Salamander**, přejděte do **Plugins → Plugins Manager...**, klikněte na **Add...** a vyberte `gdrive.spl`.
 4. V panelu stiskněte **Alt+F1** nebo **Alt+F2** a zvolte disk **gdrive:**.
 5. V menu **Plugins → Google Disk → Nastavení...** přidejte svůj Google účet.
+6. Tlačítkem **Nápověda** v dialogu nastavení nebo příkazem **Plugins → Google Disk → Nápověda...** otevřete uživatelskou příručku včetně podrobného návodu na získání přístupových údajů ke Google API.
 
 ---
 
 ## ⚙️ Vytvoření přístupových údajů v Google Cloud Console
 
-Pro připojení k vašemu Google Disku si v [Google Cloud Console](https://console.cloud.google.com/) vytvořte bezplatné OAuth klíče typu Desktop:
+Pro připojení k vašemu Google Disku si v [Google Cloud Console](https://console.cloud.google.com/) vytvořte bezplatné OAuth klíče typu Desktop (podrobný návod po krocích je v nápovědě pluginu, téma *Získání přístupových údajů ke Google API*):
 
 1. V Google Cloud Console vytvořte nový projekt.
 2. V sekci **APIs & Services → Library** povolte **Google Drive API**.
@@ -130,6 +135,20 @@ Příkaz vytvoří:
 - `gdrive.spl` (Hlavní knihovna pluginu)
 - `english.slg` (Anglické jazykové zdroje)
 - `czech.slg` (České jazykové zdroje)
+
+### Kompilace nápovědy
+Zdroje nápovědy jsou v `src\help\english` a `src\help\czech` (projekty HTML Help Workshop `gdrive.hhp`; stránky jsou v UTF-8, české soubory `.hhp/.hhc/.hhk` ve Windows-1250). Nainstalujte HTML Help Workshop (`hhc.exe`) a v každé složce spusťte:
+```
+src\help\english\compile.bat
+src\help\czech\compile.bat
+```
+Výstup: `build\Release_x64\help\english\gdrive.chm` a `build\Release_x64\help\czech\gdrive.chm` (necommitují se; `hhc` při úspěchu vrací kód 1, `compile.bat` proto kontroluje existenci `.chm`).
+
+### Verze
+Verze souboru `gdrive.spl` vychází z `VERSINFO_MAJOR/MINORA/MINORB` v `src\versinfo.rh2` (0 / 6 / 0 se zobrazí jako `0.6 (x64)`). Musí se shodovat s tagem vydání, protože updater Samandarinu ji porovnává s katalogem.
+
+### Struktura balíčku vydání
+Zabalte složku `gdrive\` obsahující `gdrive.spl`, `lang\*.slg`, `help\english\gdrive.chm`, `help\czech\gdrive.chm`, `README.md`, `README_CZ.md` a `LICENSE`.
 
 ---
 

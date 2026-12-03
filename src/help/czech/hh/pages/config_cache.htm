@@ -1,0 +1,30 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="cs" lang="cs">
+<head>
+<title>Nastavení: Mezipaměť a synchronizace</title>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<link rel="stylesheet" type="text/css" href="../gdrive_help.css" />
+</head>
+<body>
+<div id="help_page">
+<div class="header">Open Salamander: Plugins: Google Disk: Nastavení: Mezipaměť a synchronizace</div>
+<div class="page">
+<h1>Nastavení: Mezipaměť a synchronizace</h1>
+<p>Otevřete <b>Plugins &gt; Google Disk &gt; Nastavení...</b> a vyberte stránku <b>Mezipaměť a synchronizace</b>.</p>
+<h2>Jak mezipaměť funguje</h2>
+<p>Výpisy složek se uchovávají v paměti a, je-li to zapnuto, i na disku, takže procházení je okamžité i po restartu Salamanderu.
+Soubory mezipaměti jsou pro každý účet zvlášť ve složce <code>%APPDATA%\Open Salamander\plugins\gdrive\</code> (soubory <code>cache_*.bin</code>).
+Místo opětovného stahování složek se plugin ptá Google Disku, které položky se změnily (Changes API), a obnoví jen dotčené složky; když se nic nezměnilo, nic se nestahuje.</p>
+<h2>Volby</h2>
+<dl>
+<dt>Povolit trvalou mezipaměť metadat na disku</dt><dd>Ukládá mezipaměť mezi spuštěními.</dd>
+<dt>Frekvence kontroly změn (TTL)</dt><dd>Jak často plugin hledá změny: 10 sekund, 30 sekund, 1 minuta, 5 minut nebo <i>Pouze ručně (Ctrl+R)</i>.</dd>
+<dt>Ctrl+R: Neobnovovat, pokud aktuální složka nebyla změněna</dt><dd>Ctrl+R pak nejprve zkontroluje změny a složku znovu načte jen tehdy, když se něco změnilo.</dd>
+<dt>Povolit podrobné ladicí logování do souboru</dt><dd>Zapisuje soubor <code>gdrive_debug.log</code> do stejné složky jako mezipaměť. Hodí se pro hlášení chyb; může obsahovat názvy souborů, proto jej před odesláním zkontrolujte a poté logování vypněte.</dd>
+<dt>Vymazat mezipaměť aktivního účtu</dt><dd>Smaže data mezipaměti aktivního účtu. Při dalším procházení se složky znovu načtou z Google Disku.</dd>
+</dl>
+</div>
+<div class="footer">&#169; 2026 fila73. GPL-2.0-or-later</div>
+</div>
+</body>
+</html>

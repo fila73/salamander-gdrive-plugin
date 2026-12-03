@@ -1,0 +1,70 @@
+<!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML//EN">
+<HTML>
+<HEAD>
+<meta name="GENERATOR" content="Microsoft&reg; HTML Help Workshop 4.1">
+<!-- Sitemap 1.0 -->
+</HEAD>
+<BODY>
+<UL>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Plugin Google Disk">
+		<param name="Local" value="hh\pages\introduction.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Instalace">
+		<param name="Local" value="hh\pages\install.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Pøístupové údaje k API">
+		<param name="Local" value="hh\pages\credentials.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="OAuth Client ID">
+		<param name="Local" value="hh\pages\credentials.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Client Secret">
+		<param name="Local" value="hh\pages\credentials.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Testovací uživatel">
+		<param name="Local" value="hh\pages\credentials.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Obrazovka souhlasu">
+		<param name="Local" value="hh\pages\credentials.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Projekt Google Cloud">
+		<param name="Local" value="hh\pages\credentials.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Procházení">
+		<param name="Local" value="hh\pages\browsing.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Hledání">
+		<param name="Local" value="hh\pages\browsing.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Koš">
+		<param name="Local" value="hh\pages\browsing.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Úèty">
+		<param name="Local" value="hh\pages\accounts.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Nastavení">
+		<param name="Local" value="hh\pages\config_accounts.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Mezipamì">
+		<param name="Local" value="hh\pages\config_cache.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Øešení potíží">
+		<param name="Local" value="hh\pages\troubleshooting.htm">
+	</OBJECT>
+</UL>
+</BODY></HTML>
