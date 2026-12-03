@@ -228,6 +228,9 @@ std::string AuthManager::GetValidAccessToken(std::string* errorOut)
         auto resp = http.Post(kTokenEndpoint, postBody, "application/x-www-form-urlencoded");
         if (!resp.success)
         {
+            // HTTP 400 with invalid_grant also lands here: the body tells the grant is gone
+            if (IsReauthRequired(resp.body))
+                return ReauthAfterExpiry(errorOut);
             if (errorOut) *errorOut = "Token refresh HTTP request failed: " + resp.errorMessage;
             return "";
         }
