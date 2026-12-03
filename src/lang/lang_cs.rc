@@ -224,15 +224,17 @@ BEGIN
     IDS_REQUIRE_SAL500          "Tento plugin vyžaduje Open Salamander 5.0 nebo novější."
 
     IDS_MENU_CONNECT            "&Otevřít Google Disk\tAlt+F1/F2"
-    IDS_MENU_DISCONNECT         "&Odpojit / Odhlásit"
+    IDS_MENU_DISCONNECT         "O&dpojit / Odhlásit"
     IDS_MENU_REFRESH            "&Obnovit Google Disk\tCtrl+R"
     IDS_MENU_CONFIG             "&Nastavení..."
-    IDS_MENU_HELP               "&Nápověda..."
-    IDS_AUTH_EXPIRED_PROMPT   "Přihlášení vypršelo nebo bylo zrušeno.
-
-Přihlásit se znovu?"
-    IDS_AUTH_EXPIRED_DECLINED "Přihlášení vypršelo. Přihlaste se znovu příkazem Připojit."
-    IDS_MENU_ABOUT              "&O aplikaci..."
+    IDS_MENU_HELP               "Ná&pověda..."
+    IDS_AUTH_EXPIRED_PROMPT     "Přihlášení ke Google Disku vypršelo nebo bylo zrušeno.\n\nPřihlásit se znovu?"
+    IDS_AUTH_EXPIRED_DECLINED   "Přihlášení ke Google Disku vypršelo.\n\nZnovu se přihlásíte příkazem Otevřít Google Disk v nabídce pluginu Google Disk."
+    IDS_AUTH_NOT_SIGNED_IN      "Nejste přihlášeni ke Google Disku.\n\nPřihlásíte se příkazem Otevřít Google Disk v nabídce pluginu Google Disk."
+    IDS_AUTH_TIMEOUT            "Přihlášení ve webovém prohlížeči nebylo dokončeno do 120 sekund."
+    IDS_AUTH_DENIED             "Google nepovolil přístup (%s)."
+    IDS_HELP_NOT_FOUND          "Soubor nápovědy %s nebyl nalezen.\n\nOčekávané umístění:\n%s"
+    IDS_MENU_ABOUT              "O &aplikaci..."
     IDS_MENU_CALC_SIZE          "&Spočítat velikost složky..."
 
     IDS_STATUS_CONNECTING       "Připojuji ke Google Disku..."

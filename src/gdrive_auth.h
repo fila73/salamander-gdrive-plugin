@@ -8,6 +8,8 @@
 #include <memory>
 #include <mutex>
 #include <cstdint>
+#include <set>
+#include <vector>
 #include <windows.h>
 
 namespace GDriveAuth
@@ -36,10 +38,27 @@ struct AccountProfile
     bool isActive = false;
 };
 
+// Who asks for a signed-in session (decides whether a browser sign-in may start).
+enum class SignInMode
+{
+    Explicit, // user command (Open Google Drive, Add Account): always signs in, clears a decline
+    OpenFs,   // panel opens the file system: first sign-in, or asks once after expiry
+    Listing   // panel listing/refresh: never starts the browser on its own, may only ask after expiry
+};
+
 class AuthManager
 {
 public:
     static AuthManager& GetInstance();
+
+    // Salamander's main thread (captured at plugin entry); prompts and browser sign-in run only there.
+    static void SetMainThreadId(DWORD id);
+    static bool IsMainThread();
+
+    // Makes sure a session exists according to 'mode'; on failure sets errorOut and returns false.
+    bool EnsureSignedIn(HWND hParent, SignInMode mode, std::string* errorOut);
+    // TRUE the first time after a sign-in failure/decline (so a refresh loop shows the error only once).
+    bool ShouldReportSignInError();
 
     void Initialize(const std::string& customClientId = "", const std::string& customClientSecret = "");
     bool IsAuthenticated();
@@ -74,8 +93,14 @@ private:
     std::string m_clientSecret;
     AuthTokens m_tokens;
     std::mutex m_mutex;
+    std::set<std::string> m_declinedAccounts; // lower-case e-mails whose re-sign-in prompt the user declined
+    bool m_reauthPending = false;             // active account is known but its refresh token is gone
+    bool m_signInErrorReported = false;
 
-    std::string ReauthAfterExpiry(std::string* errorOut);
+    std::string ReauthAfterExpiry(const std::string& deadRefreshToken, std::string* errorOut);
+    std::string PromptReauth(std::string* errorOut);
+    bool IsDeclinedLocked() const;
+    void OnSignedInLocked();
     bool RefreshAccessTokenInternal(std::string* errorOut = nullptr);
     bool FetchUserInfo(const std::string& accessToken);
 

@@ -4,6 +4,7 @@
 #include "dialogs.h"
 #include "gdrive_fs.h"
 #include "gdrive_log.h"
+#include "gdrive_help.h"
 
 CPluginInterfaceForMenuExt InterfaceForMenuExt;
 
@@ -66,6 +67,13 @@ BOOL WINAPI CPluginInterfaceForMenuExt::ExecuteMenuItem(CSalamanderForOperations
 
     case CM_OPEN_GDRIVE:
     {
+        // explicit user command: signs in through the browser if needed (also after a declined prompt)
+        std::string err;
+        if (!GDriveAuth::AuthManager::GetInstance().EnsureSignedIn(parent, GDriveAuth::SignInMode::Explicit, &err))
+        {
+            SalamanderGeneral->SalMessageBox(parent, err.c_str(), LoadStr(IDS_PLUGINNAME), MB_OK | MB_ICONERROR);
+            return TRUE;
+        }
         int failReason = 0;
         SalamanderGeneral->ChangePanelPathToPluginFS(PANEL_SOURCE, AssignedFSName, "\\", &failReason);
         (void)failReason;
@@ -92,7 +100,7 @@ BOOL WINAPI CPluginInterfaceForMenuExt::ExecuteMenuItem(CSalamanderForOperations
         return TRUE;
 
     case CM_HELP:
-        SalamanderGeneral->OpenHtmlHelp(parent, HHCDisplayTOC, 0, FALSE);
+        GDriveOpenHelp(parent, 0);
         return FALSE;
 
     case CM_ABOUT:
@@ -107,7 +115,7 @@ BOOL WINAPI CPluginInterfaceForMenuExt::ExecuteMenuItem(CSalamanderForOperations
 BOOL WINAPI CPluginInterfaceForMenuExt::HelpForMenuItem(HWND parent, int id)
 {
     // Shift+F1 on a menu item: open the help contents.
-    SalamanderGeneral->OpenHtmlHelp(parent, HHCDisplayTOC, 0, FALSE);
+    GDriveOpenHelp(parent, 0);
     return TRUE;
 }
 

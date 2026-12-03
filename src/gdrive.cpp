@@ -12,6 +12,7 @@
 #include "gdrivedarkmode.h"
 #include "dialog_find.h"
 #include "gdrive_fs.h"
+#include "gdrive_help.h"
 
 // Globals
 HINSTANCE DLLInstance = NULL;
@@ -46,7 +47,7 @@ static HHOOK s_hGetMsgHook = NULL;
 // Help buttons / F1 in dialogs (WinLib): topic IDs are dialog resource IDs mapped in src\help\*\gdrive.hhp.
 static void WINAPI GDriveHelpCallback(HWND hWindow, UINT helpID)
 {
-    SalamanderGeneral->OpenHtmlHelp(hWindow, HHCDisplayContext, helpID, FALSE);
+    GDriveOpenHelp(hWindow, helpID);
 }
 
 static LRESULT CALLBACK GetMsgHookProc(int nCode, WPARAM wParam, LPARAM lParam)
@@ -171,12 +172,13 @@ CPluginInterfaceAbstract* WINAPI SalamanderPluginEntry(CSalamanderPluginEntryAbs
     }
 
     SalamanderGeneral = salamander->GetSalamanderGeneral();
+    // the plugin entry runs on Salamander's main thread; sign-in prompts are allowed only there
+    GDriveAuth::AuthManager::SetMainThreadId(GetCurrentThreadId());
     SalamanderGeneral->GetLowerAndUpperCase(&LowerCase, &UpperCase);
     SalamanderGUI = salamander->GetSalamanderGUI();
 
     if (!InitializeWinLib(PluginNameEN, DLLInstance))
         return NULL;
-    SalamanderGeneral->SetHelpFileName("gdrive.chm");
     SetupWinLibHelp(GDriveHelpCallback);
 
     BOOL useDark = FALSE;
@@ -232,6 +234,7 @@ BOOL WINAPI CPluginInterface::Release(HWND parent, BOOL force)
     }
 
     GDriveCache::CacheManager::GetInstance().SaveToDisk();
+    GDriveCloseHelp();
     GDriveDarkMode::ReleaseTheme();
     ReleaseWinLib(DLLInstance);
     return TRUE;
