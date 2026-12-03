@@ -37,6 +37,11 @@ char CfgSanitizeChar = '_';
 std::string CfgClientId = "";
 std::string CfgClientSecret = "";
 
+// client secret values in the plugin configuration key
+static const char* kCfgEncryptedClientSecret = "EncryptedClientSecret";
+static const char* kCfgPlainClientSecret = "ClientSecret"; // legacy plaintext, read only for migration
+static bool s_secretBlobUnreadable = false;
+
 CPluginInterface PluginInterface;
 
 //
@@ -305,11 +310,40 @@ void WINAPI CPluginInterface::LoadConfiguration(HWND parent, HKEY regKey, CSalam
             GDriveAuth::AuthManager::GetInstance().SetClientId(szClientId);
     }
 
-    char szClientSecret[512] = {0};
-    if (registry->GetValue(regKey, "ClientSecret", REG_SZ, szClientSecret, sizeof(szClientSecret)))
+    // the client secret is stored only as a DPAPI blob; a plaintext value from older versions is
+    // migrated (encrypted copy written first, plaintext deleted only after that succeeded)
+    s_secretBlobUnreadable = false;
+    DWORD encSize = 0;
+    if (registry->GetSize(regKey, kCfgEncryptedClientSecret, REG_BINARY, encSize) && encSize > 0 && encSize <= 64 * 1024)
     {
-        if (szClientSecret[0])
-            GDriveAuth::AuthManager::GetInstance().SetClientSecret(szClientSecret);
+        std::vector<BYTE> blob(encSize);
+        std::string secret;
+        if (registry->GetValue(regKey, kCfgEncryptedClientSecret, REG_BINARY, blob.data(), encSize) &&
+            GDriveAuth::AuthManager::UnprotectSecret(blob.data(), encSize, secret))
+        {
+            if (!secret.empty())
+                GDriveAuth::AuthManager::GetInstance().SetClientSecret(secret);
+        }
+        else
+            s_secretBlobUnreadable = true; // other Windows user or machine: keep the blob as it is
+    }
+    else
+    {
+        char szClientSecret[512] = {0};
+        if (registry->GetValue(regKey, kCfgPlainClientSecret, REG_SZ, szClientSecret, sizeof(szClientSecret)))
+        {
+            if (szClientSecret[0])
+            {
+                GDriveAuth::AuthManager::GetInstance().SetClientSecret(szClientSecret);
+                std::vector<BYTE> blob;
+                if (GDriveAuth::AuthManager::ProtectSecret(szClientSecret, blob) &&
+                    registry->SetValue(regKey, kCfgEncryptedClientSecret, REG_BINARY, blob.data(), (DWORD)blob.size()))
+                    registry->DeleteValue(regKey, kCfgPlainClientSecret);
+            }
+            else
+                registry->DeleteValue(regKey, kCfgPlainClientSecret);
+            SecureZeroMemory(szClientSecret, sizeof(szClientSecret));
+        }
     }
 
     GDriveAuth::AuthManager::GetInstance().LoadSavedTokens();
@@ -346,8 +380,24 @@ void WINAPI CPluginInterface::SaveConfiguration(HWND parent, HKEY regKey, CSalam
     std::string cid = GDriveAuth::AuthManager::GetInstance().GetClientId();
     registry->SetValue(regKey, "ClientId", REG_SZ, cid.c_str(), (int)cid.length() + 1);
 
+    // never plaintext: DPAPI blob only; the legacy plaintext value goes once the blob is stored
     std::string sec = GDriveAuth::AuthManager::GetInstance().GetClientSecret();
-    registry->SetValue(regKey, "ClientSecret", REG_SZ, sec.c_str(), (int)sec.length() + 1);
+    if (!sec.empty())
+    {
+        std::vector<BYTE> blob;
+        if (GDriveAuth::AuthManager::ProtectSecret(sec, blob) &&
+            registry->SetValue(regKey, kCfgEncryptedClientSecret, REG_BINARY, blob.data(), (DWORD)blob.size()))
+        {
+            registry->DeleteValue(regKey, kCfgPlainClientSecret);
+            s_secretBlobUnreadable = false;
+        }
+    }
+    else
+    {
+        if (!s_secretBlobUnreadable) // an undecryptable blob is kept for its own Windows user
+            registry->DeleteValue(regKey, kCfgEncryptedClientSecret);
+        registry->DeleteValue(regKey, kCfgPlainClientSecret);
+    }
 
     GDriveCache::CacheManager::GetInstance().SaveToDisk();
 }
