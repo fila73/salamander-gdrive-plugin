@@ -17,12 +17,12 @@ const wchar_t* kChmName = L"gdrive.chm";
 // values from htmlhelp.h
 const UINT kHhDisplayToc = 0x0001;
 const UINT kHhHelpContext = 0x000F;
-const UINT kHhCloseAll = 0x0012;
 
 typedef HWND(WINAPI* FHtmlHelpW)(HWND, LPCWSTR, UINT, DWORD_PTR);
 
 HMODULE s_hhctrl = NULL;
 FHtmlHelpW s_htmlHelpW = NULL;
+HWND s_helpWnd = NULL; // the help window this plugin opened (HTML Help reuses it for the same CHM)
 
 std::wstring ModuleDir(HMODULE module)
 {
@@ -103,9 +103,16 @@ void GDriveOpenHelp(HWND parent, unsigned int helpID)
             continue;
         if (!LoadHtmlHelp())
             break;
-        if (helpID != 0 && s_htmlHelpW(owner, chm.c_str(), kHhHelpContext, (DWORD_PTR)helpID) != NULL)
-            return;
-        s_htmlHelpW(owner, chm.c_str(), kHhDisplayToc, 0);
+        // ">main": the plugin's own window type (own Contents/Index), not the process-wide
+        // $global_ssdefault shared with salamand.chm and other plugins
+        std::wstring target = chm + L">main";
+        HWND hh = NULL;
+        if (helpID != 0)
+            hh = s_htmlHelpW(owner, target.c_str(), kHhHelpContext, (DWORD_PTR)helpID);
+        if (hh == NULL)
+            hh = s_htmlHelpW(owner, target.c_str(), kHhDisplayToc, 0);
+        if (hh != NULL)
+            s_helpWnd = hh;
         return;
     }
 
@@ -119,8 +126,12 @@ void GDriveOpenHelp(HWND parent, unsigned int helpID)
 
 void GDriveCloseHelp()
 {
-    if (s_htmlHelpW != NULL)
-        s_htmlHelpW(NULL, NULL, kHhCloseAll, 0);
+    // close only our own window: HH_CLOSE_ALL would also close Salamander's and other plugins' help
+    if (s_helpWnd != NULL && IsWindow(s_helpWnd))
+        SendMessageW(s_helpWnd, WM_CLOSE, 0, 0);
+    if (s_helpWnd != NULL && IsWindow(s_helpWnd))
+        return; // still open (e.g. another thread owns it): keep hhctrl.ocx loaded
+    s_helpWnd = NULL;
     s_htmlHelpW = NULL;
     if (s_hhctrl != NULL)
     {

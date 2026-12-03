@@ -3,7 +3,7 @@ Auto Index=Yes
 Compatibility=1.1 or later
 Compiled file=..\..\..\build\Release_x64\help\czech\gdrive.chm
 Contents file=gdrive.hhc
-Default Window=$global_ssdefault
+Default Window=main
 Default topic=hh\pages\introduction.htm
 Display compile progress=No
 Full-text search=Yes
@@ -12,7 +12,7 @@ Language=0x405 Czech
 Title=Nápovìda k pluginu Google Disk
 
 [WINDOWS]
-$global_ssdefault=,"gdrive.hhc","gdrive.hhk","hh\pages\introduction.htm","hh\pages\introduction.htm",,,,,0x23520,,0x180e,,,,,,,,0
+main="Nápovìda k pluginu Google Disk","gdrive.hhc","gdrive.hhk","hh\pages\introduction.htm","hh\pages\introduction.htm",,,,,0x23520,200,0x180e,[0,0,800,600],,,,,,,0
 
 [FILES]
 hh\gdrive_help.css
