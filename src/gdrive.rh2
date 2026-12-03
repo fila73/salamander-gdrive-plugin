@@ -193,6 +193,8 @@
 #define IDS_FIND_COL_MODIFIED_BY                 2234
 #define IDS_ERR_NO_PERMISSION_DELETE             2235
 #define IDS_ERR_NO_PERMISSION_RENAME             2236
+#define IDS_AUTH_EXPIRED_PROMPT                  2300
+#define IDS_AUTH_EXPIRED_DECLINED                2301
 #define IDS_MENU_HELP                            2238
 
 #endif // __GDRIVE_RH2

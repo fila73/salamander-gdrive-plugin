@@ -228,6 +228,10 @@ BEGIN
     IDS_MENU_REFRESH            "&Obnovit Google Disk\tCtrl+R"
     IDS_MENU_CONFIG             "&Nastavení..."
     IDS_MENU_HELP               "&Nápověda..."
+    IDS_AUTH_EXPIRED_PROMPT   "Přihlášení vypršelo nebo bylo zrušeno.
+
+Přihlásit se znovu?"
+    IDS_AUTH_EXPIRED_DECLINED "Přihlášení vypršelo. Přihlaste se znovu příkazem Připojit."
     IDS_MENU_ABOUT              "&O aplikaci..."
     IDS_MENU_CALC_SIZE          "&Spočítat velikost složky..."
 

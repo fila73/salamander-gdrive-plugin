@@ -93,7 +93,7 @@ BOOL WINAPI CPluginInterfaceForMenuExt::ExecuteMenuItem(CSalamanderForOperations
 
     case CM_HELP:
         SalamanderGeneral->OpenHtmlHelp(parent, HHCDisplayTOC, 0, FALSE);
-        return TRUE;
+        return FALSE;
 
     case CM_ABOUT:
         PluginInterface.About(parent);

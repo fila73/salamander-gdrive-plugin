@@ -228,6 +228,10 @@ BEGIN
     IDS_MENU_REFRESH            "&Refresh\tCtrl+R"
     IDS_MENU_CONFIG             "&Configuration..."
     IDS_MENU_HELP               "&Help..."
+    IDS_AUTH_EXPIRED_PROMPT   "Your sign-in has expired or was revoked.
+
+Sign in again now?"
+    IDS_AUTH_EXPIRED_DECLINED "Sign-in expired. Use Connect to sign in again."
     IDS_MENU_ABOUT              "&About Plugin..."
     IDS_MENU_CALC_SIZE          "Calculate &Occupied Space\tSpace"
     IDS_MENU_OPEN_IN_BROWSER    "Open in &Browser"
