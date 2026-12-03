@@ -227,6 +227,7 @@ BEGIN
     IDS_MENU_DISCONNECT         "&Disconnect Google Drive"
     IDS_MENU_REFRESH            "&Refresh\tCtrl+R"
     IDS_MENU_CONFIG             "&Configuration..."
+    IDS_MENU_HELP               "&Help..."
     IDS_MENU_ABOUT              "&About Plugin..."
     IDS_MENU_CALC_SIZE          "Calculate &Occupied Space\tSpace"
     IDS_MENU_OPEN_IN_BROWSER    "Open in &Browser"

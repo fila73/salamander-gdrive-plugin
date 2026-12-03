@@ -43,6 +43,12 @@ CPluginInterface PluginInterface;
 //
 static HHOOK s_hGetMsgHook = NULL;
 
+// Help buttons / F1 in dialogs (WinLib): topic IDs are dialog resource IDs mapped in src\help\*\gdrive.hhp.
+static void WINAPI GDriveHelpCallback(HWND hWindow, UINT helpID)
+{
+    SalamanderGeneral->OpenHtmlHelp(hWindow, HHCDisplayContext, helpID, FALSE);
+}
+
 static LRESULT CALLBACK GetMsgHookProc(int nCode, WPARAM wParam, LPARAM lParam)
 {
     if (nCode >= 0 && wParam == PM_REMOVE)
@@ -170,6 +176,8 @@ CPluginInterfaceAbstract* WINAPI SalamanderPluginEntry(CSalamanderPluginEntryAbs
 
     if (!InitializeWinLib(PluginNameEN, DLLInstance))
         return NULL;
+    SalamanderGeneral->SetHelpFileName("gdrive.chm");
+    SetupWinLibHelp(GDriveHelpCallback);
 
     BOOL useDark = FALSE;
     if (SalamanderGeneral->GetConfigParameter(SALCFG_USEWINDOWSDARKMODE, &useDark, sizeof(useDark), NULL))
