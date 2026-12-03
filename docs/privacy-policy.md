@@ -14,7 +14,7 @@ The plugin is free, open-source software (GPL) that runs **entirely on your own 
 
 When you sign in with your Google account and grant permission, the plugin accesses through the Google Drive API:
 
-- your Google account e-mail address (to label the account in the plugin),
+- your Google account e-mail address and display name (to label the account in the plugin),
 - the names, metadata and contents of files and folders in your Google Drive and Shared Drives,
 - your storage quota (to show free space).
 
@@ -28,9 +28,10 @@ The data is used **only** to provide the features you invoke in the plugin: brow
 
 Everything below stays on your computer, under your Windows user profile:
 
-- **OAuth refresh token** – encrypted with Windows DPAPI (bound to your Windows user account). Used to stay signed in without asking you again.
+- **OAuth refresh token** – encrypted with Windows DPAPI (bound to your Windows user account). Used to stay signed in without asking you again. If Google rejects it (expired or revoked), the plugin deletes it.
+- **Account entry** – your account's e-mail address and display name, stored in the registry under `HKEY_CURRENT_USER\Software\Altap\Salamander\Plugins\gdrive\Accounts\<e-mail>`. The key name is the e-mail address with `@`, `.`, `:`, `/` and `\` replaced by `_`, and the active account's e-mail is also stored as the value `ActiveAccount`. The entry is removed when you remove the account.
 - **OAuth client ID and client secret** – the credentials of the Google Cloud project that **you** create and enter in the plugin's configuration; stored locally in your user's registry settings.
-- **Metadata cache** – a file `cache_<hash of e-mail>.bin` in `%APPDATA%\Open Salamander\plugins\gdrive\` with folder listings so browsing is fast. You can delete it at any time.
+- **Metadata cache** – a file `cache_<e-mail>.bin` in `%APPDATA%\Open Salamander\plugins\gdrive\`, where `<e-mail>` is your account's e-mail address with `@`, `.`, `:`, `/` and `\` replaced by `_` (for example `cache_jane_doe_gmail_com.bin`). It holds folder listings so browsing is fast. You can delete it at any time.
 - **Temporary files** – when you view or open a remote file, a temporary copy may be created by the plugin or the file manager in a temporary folder on your computer.
 - **Optional diagnostic log** – `gdrive_debug.log` in the same `%APPDATA%` plugin folder, written only if file logging is enabled for troubleshooting.
 
