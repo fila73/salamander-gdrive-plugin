@@ -1,0 +1,37 @@
+[OPTIONS]
+Auto Index=Yes
+Compatibility=1.1 or later
+Compiled file=..\..\..\build\Release_x64\help\czech\gdrive.chm
+Contents file=gdrive.hhc
+Default Window=main
+Default topic=hh\pages\introduction.htm
+Display compile progress=No
+Full-text search=Yes
+Index file=gdrive.hhk
+Language=0x405 Czech
+Title=Nápovìda k pluginu Google Disk
+
+[WINDOWS]
+main="Nápovìda k pluginu Google Disk","gdrive.hhc","gdrive.hhk","hh\pages\introduction.htm","hh\pages\introduction.htm",,,,,0x23520,200,0x180e,[0,0,800,600],,,,,,,0
+
+[FILES]
+hh\gdrive_help.css
+hh\pages\introduction.htm
+hh\pages\install.htm
+hh\pages\credentials.htm
+hh\pages\browsing.htm
+hh\pages\accounts.htm
+hh\pages\config_accounts.htm
+hh\pages\config_display.htm
+hh\pages\config_cache.htm
+hh\pages\troubleshooting.htm
+
+[ALIAS]
+IDD_CFGPAGEACCOUNTS=hh\pages\config_accounts.htm
+IDD_CFGPAGEDISPLAY=hh\pages\config_display.htm
+IDD_CFGPAGECACHE=hh\pages\config_cache.htm
+
+[MAP]
+#include "..\..\lang\lang.rh"
+
+[INFOTYPES]

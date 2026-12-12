@@ -1,0 +1,34 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+<head>
+<title>Installation and first connection</title>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<link rel="stylesheet" type="text/css" href="../gdrive_help.css" />
+</head>
+<body>
+<div id="help_page">
+<div class="header">Open Salamander: Plugins: Google Drive: Installation and first connection</div>
+<div class="page">
+<h1>Installation and first connection</h1>
+<h2>Installing the plugin</h2>
+<ol>
+<li>Extract the release archive. It contains the folder <code>gdrive</code> with <code>gdrive.spl</code>, the <code>lang</code> folder (<code>english.slg</code>, <code>czech.slg</code>) and the <code>help</code> folder.</li>
+<li>Copy the folder <code>gdrive</code> into the <code>plugins</code> directory of your Open Salamander installation, so that <code>plugins\gdrive\gdrive.spl</code> exists.</li>
+<li>Keep the <code>help</code> folder inside <code>plugins\gdrive</code>: the plugin opens <code>help\czech\gdrive.chm</code> when it runs in Czech and <code>help\english\gdrive.chm</code> otherwise. Nothing needs to be copied into Salamander's own <code>help</code> folder.</li>
+<li>Start Salamander, choose <b>Plugins &gt; Plugins Manager...</b>, click <b>Add...</b> and select <code>gdrive.spl</code>.</li>
+</ol>
+<h2>First connection</h2>
+<ol>
+<li>Obtain a Client ID and Client Secret as described in <a href="credentials.htm">Obtaining Google API credentials</a>.</li>
+<li>Open <b>Plugins &gt; Google Drive &gt; Configuration...</b>. On the <b>Accounts</b> page paste the values into <b>OAuth Client ID</b> and <b>OAuth Client Secret</b> and click <b>Save Keys</b>.</li>
+<li>Click <b>Add Account...</b>. Your web browser opens the Google sign-in page and Salamander waits (up to 120 seconds) until you finish there. Choose your account and grant access. If you close the browser without finishing, the wait ends after 120 seconds with an error; if you deny access, it ends at once.</li>
+<li>When the browser says the authorization is complete, return to Salamander. The account appears in the <b>Active Account</b> list.</li>
+<li>In a panel press <b>Alt+F1</b> or <b>Alt+F2</b> and choose <b>gdrive:</b>, or use <b>Plugins &gt; Google Drive &gt; Open Google Drive</b>.</li>
+</ol>
+<p>The plugin stores a refresh token (protected by Windows DPAPI for your user profile), so you do not need to sign in again; access tokens are renewed silently. If Google later rejects the stored token (expired or revoked), the plugin removes it, keeps the account, and asks once whether to sign in again. If you answer <b>No</b>, it does not ask again for that account; sign in later with <b>Plugins &gt; Google Drive &gt; Open Google Drive</b>.</p>
+<p>If something goes wrong, see <a href="troubleshooting.htm">Troubleshooting</a>.</p>
+</div>
+<div class="footer">&#169; 2026 fila73. GPL-2.0-or-later</div>
+</div>
+</body>
+</html>

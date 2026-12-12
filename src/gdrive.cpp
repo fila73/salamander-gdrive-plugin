@@ -12,6 +12,7 @@
 #include "gdrivedarkmode.h"
 #include "dialog_find.h"
 #include "gdrive_fs.h"
+#include "gdrive_help.h"
 
 // Globals
 HINSTANCE DLLInstance = NULL;
@@ -36,12 +37,23 @@ char CfgSanitizeChar = '_';
 std::string CfgClientId = "";
 std::string CfgClientSecret = "";
 
+// client secret values in the plugin configuration key
+static const char* kCfgEncryptedClientSecret = "EncryptedClientSecret";
+static const char* kCfgPlainClientSecret = "ClientSecret"; // legacy plaintext, read only for migration
+static bool s_secretBlobUnreadable = false;
+
 CPluginInterface PluginInterface;
 
 //
 // Hook procedure for panel Spacebar key detection
 //
 static HHOOK s_hGetMsgHook = NULL;
+
+// Help buttons / F1 in dialogs (WinLib): topic IDs are dialog resource IDs mapped in src\help\*\gdrive.hhp.
+static void WINAPI GDriveHelpCallback(HWND hWindow, UINT helpID)
+{
+    GDriveOpenHelp(hWindow, helpID);
+}
 
 static LRESULT CALLBACK GetMsgHookProc(int nCode, WPARAM wParam, LPARAM lParam)
 {
@@ -165,11 +177,14 @@ CPluginInterfaceAbstract* WINAPI SalamanderPluginEntry(CSalamanderPluginEntryAbs
     }
 
     SalamanderGeneral = salamander->GetSalamanderGeneral();
+    // the plugin entry runs on Salamander's main thread; sign-in prompts are allowed only there
+    GDriveAuth::AuthManager::SetMainThreadId(GetCurrentThreadId());
     SalamanderGeneral->GetLowerAndUpperCase(&LowerCase, &UpperCase);
     SalamanderGUI = salamander->GetSalamanderGUI();
 
     if (!InitializeWinLib(PluginNameEN, DLLInstance))
         return NULL;
+    SetupWinLibHelp(GDriveHelpCallback);
 
     BOOL useDark = FALSE;
     if (SalamanderGeneral->GetConfigParameter(SALCFG_USEWINDOWSDARKMODE, &useDark, sizeof(useDark), NULL))
@@ -181,7 +196,7 @@ CPluginInterfaceAbstract* WINAPI SalamanderPluginEntry(CSalamanderPluginEntryAbs
     salamander->SetBasicPluginData(LoadStr(IDS_PLUGINNAME),
                                    FUNCTION_FILESYSTEM | FUNCTION_CONFIGURATION | FUNCTION_LOADSAVECONFIGURATION,
                                    VERSINFO_VERSION_NO_PLATFORM,
-                                   VERSINFO_COPYRIGHT,
+                                   VERSINFO_COPYRIGHT_TEXT,
                                    LoadStr(IDS_PLUGIN_DESCRIPTION),
                                    PluginNameShort,
                                    NULL,
@@ -224,6 +239,7 @@ BOOL WINAPI CPluginInterface::Release(HWND parent, BOOL force)
     }
 
     GDriveCache::CacheManager::GetInstance().SaveToDisk();
+    GDriveCloseHelp();
     GDriveDarkMode::ReleaseTheme();
     ReleaseWinLib(DLLInstance);
     return TRUE;
@@ -294,11 +310,40 @@ void WINAPI CPluginInterface::LoadConfiguration(HWND parent, HKEY regKey, CSalam
             GDriveAuth::AuthManager::GetInstance().SetClientId(szClientId);
     }
 
-    char szClientSecret[512] = {0};
-    if (registry->GetValue(regKey, "ClientSecret", REG_SZ, szClientSecret, sizeof(szClientSecret)))
+    // the client secret is stored only as a DPAPI blob; a plaintext value from older versions is
+    // migrated (encrypted copy written first, plaintext deleted only after that succeeded)
+    s_secretBlobUnreadable = false;
+    DWORD encSize = 0;
+    if (registry->GetSize(regKey, kCfgEncryptedClientSecret, REG_BINARY, encSize) && encSize > 0 && encSize <= 64 * 1024)
     {
-        if (szClientSecret[0])
-            GDriveAuth::AuthManager::GetInstance().SetClientSecret(szClientSecret);
+        std::vector<BYTE> blob(encSize);
+        std::string secret;
+        if (registry->GetValue(regKey, kCfgEncryptedClientSecret, REG_BINARY, blob.data(), encSize) &&
+            GDriveAuth::AuthManager::UnprotectSecret(blob.data(), encSize, secret))
+        {
+            if (!secret.empty())
+                GDriveAuth::AuthManager::GetInstance().SetClientSecret(secret);
+        }
+        else
+            s_secretBlobUnreadable = true; // other Windows user or machine: keep the blob as it is
+    }
+    else
+    {
+        char szClientSecret[512] = {0};
+        if (registry->GetValue(regKey, kCfgPlainClientSecret, REG_SZ, szClientSecret, sizeof(szClientSecret)))
+        {
+            if (szClientSecret[0])
+            {
+                GDriveAuth::AuthManager::GetInstance().SetClientSecret(szClientSecret);
+                std::vector<BYTE> blob;
+                if (GDriveAuth::AuthManager::ProtectSecret(szClientSecret, blob) &&
+                    registry->SetValue(regKey, kCfgEncryptedClientSecret, REG_BINARY, blob.data(), (DWORD)blob.size()))
+                    registry->DeleteValue(regKey, kCfgPlainClientSecret);
+            }
+            else
+                registry->DeleteValue(regKey, kCfgPlainClientSecret);
+            SecureZeroMemory(szClientSecret, sizeof(szClientSecret));
+        }
     }
 
     GDriveAuth::AuthManager::GetInstance().LoadSavedTokens();
@@ -335,8 +380,24 @@ void WINAPI CPluginInterface::SaveConfiguration(HWND parent, HKEY regKey, CSalam
     std::string cid = GDriveAuth::AuthManager::GetInstance().GetClientId();
     registry->SetValue(regKey, "ClientId", REG_SZ, cid.c_str(), (int)cid.length() + 1);
 
+    // never plaintext: DPAPI blob only; the legacy plaintext value goes once the blob is stored
     std::string sec = GDriveAuth::AuthManager::GetInstance().GetClientSecret();
-    registry->SetValue(regKey, "ClientSecret", REG_SZ, sec.c_str(), (int)sec.length() + 1);
+    if (!sec.empty())
+    {
+        std::vector<BYTE> blob;
+        if (GDriveAuth::AuthManager::ProtectSecret(sec, blob) &&
+            registry->SetValue(regKey, kCfgEncryptedClientSecret, REG_BINARY, blob.data(), (DWORD)blob.size()))
+        {
+            registry->DeleteValue(regKey, kCfgPlainClientSecret);
+            s_secretBlobUnreadable = false;
+        }
+    }
+    else
+    {
+        if (!s_secretBlobUnreadable) // an undecryptable blob is kept for its own Windows user
+            registry->DeleteValue(regKey, kCfgEncryptedClientSecret);
+        registry->DeleteValue(regKey, kCfgPlainClientSecret);
+    }
 
     GDriveCache::CacheManager::GetInstance().SaveToDisk();
 }
@@ -354,6 +415,8 @@ void WINAPI CPluginInterface::Connect(HWND parent, CSalamanderConnectAbstract* s
                             MENU_EVENT_TRUE, MENU_EVENT_THIS_PLUGIN_FS, MENU_SKILLLEVEL_ALL);
     salamander->AddMenuItem(-1, NULL, 0, 0, FALSE, 0, 0, MENU_SKILLLEVEL_ALL); // separator
     salamander->AddMenuItem(-1, LoadStr(IDS_MENU_CONFIG), 0, CM_CONFIG, FALSE,
+                            MENU_EVENT_TRUE, 0, MENU_SKILLLEVEL_ALL);
+    salamander->AddMenuItem(-1, LoadStr(IDS_MENU_HELP), 0, CM_HELP, FALSE,
                             MENU_EVENT_TRUE, 0, MENU_SKILLLEVEL_ALL);
     salamander->AddMenuItem(-1, LoadStr(IDS_MENU_ABOUT), 0, CM_ABOUT, FALSE,
                             MENU_EVENT_TRUE, 0, MENU_SKILLLEVEL_ALL);

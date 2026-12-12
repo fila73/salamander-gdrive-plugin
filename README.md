@@ -82,26 +82,31 @@ A full-featured filesystem, management, and viewer plugin for **Open Salamander*
 
 ## 🚀 Installation
 
-1. Download the latest release `salamander-gdrive-plugin-v0.4.zip` from [GitHub Releases](https://github.com/fila73/salamander-gdrive-plugin/releases).
+1. Download the latest release `salamander-gdrive-plugin-v0.6-x64.zip` from [GitHub Releases](https://github.com/fila73/salamander-gdrive-plugin/releases).
 2. Extract the files into the `plugins\gdrive` directory of your Open Salamander installation:
    ```
    Open Salamander/
    └── plugins/
        └── gdrive/
            ├── gdrive.spl
-           └── lang/
-               ├── english.slg
-               └── czech.slg
+           ├── lang/
+           │   ├── english.slg
+           │   └── czech.slg
+           └── help/
+               ├── english/gdrive.chm
+               └── czech/gdrive.chm
    ```
+   Keep the `help` folder inside `plugins\gdrive`. The plugin opens its help itself: `help\czech\gdrive.chm` when the plugin runs in Czech (`czech.slg` loaded), otherwise `help\english\gdrive.chm`. It falls back to the English file and then to Salamander's own `help\<language>` folders; if no file is found it shows a message with the expected folder. Nothing needs to be copied into Salamander's `help` folder.
 3. Open **Open Salamander**, go to **Plugins → Plugins Manager...**, click **Add...**, and select `gdrive.spl`.
 4. In either panel, press **Alt+F1** or **Alt+F2** and select **gdrive:**.
 5. In **Plugins → Google Drive → Configuration...**, add your account and configure cache settings.
+6. Press **Help** in the configuration dialog or choose **Plugins → Google Drive → Help...** for the user guide, including a step-by-step procedure for obtaining the Google API credentials.
 
 ---
 
 ## ⚙️ Google Cloud OAuth Setup
 
-To connect to your Google Drive account:
+To connect to your Google Drive account (the detailed step-by-step guide is in the plugin help, topic *Obtaining Google API credentials*):
 
 1. Create a project in [Google Cloud Console](https://console.cloud.google.com/).
 2. Enable the **Google Drive API** under **APIs & Services → Library**.
@@ -128,6 +133,20 @@ The language projects are built automatically. Output goes to `build\Release_x64
 - `gdrive.spl` (Main plugin library)
 - `lang\english.slg` (English language resources)
 - `lang\czech.slg` (Czech language resources)
+
+### Building help
+The help sources are in `src\help\english` and `src\help\czech` (HTML Help Workshop projects `gdrive.hhp`; pages are UTF-8, the Czech `.hhp/.hhc/.hhk` files are Windows-1250). Install HTML Help Workshop (`hhc.exe`) and run in each folder:
+```
+src\help\english\compile.bat
+src\help\czech\compile.bat
+```
+Output: `build\Release_x64\help\english\gdrive.chm` and `build\Release_x64\help\czech\gdrive.chm` (not committed; `hhc` returns exit code 1 on success, `compile.bat` checks that the `.chm` exists instead).
+
+### Versioning
+The file version of `gdrive.spl` comes from `VERSINFO_MAJOR/MINORA/MINORB` in `src\versinfo.rh2` (0 / 6 / 0 displays as `0.6 (x64)`). It must equal the release tag, because the Samandarin updater compares it with the catalog.
+
+### Release package layout
+After building the plugin and both CHMs, `build\Release_x64\` already has the release layout (`gdrive.spl`, `lang\*.slg`, `help\english\gdrive.chm`, `help\czech\gdrive.chm`). Copy these into a folder `gdrive\` together with `README.md`, `README_CZ.md` and `LICENSE` and zip that folder, so the archive extracts to `plugins\gdrive\help\<language>\gdrive.chm` (the `obj` folder is not part of the release).
 
 ---
 

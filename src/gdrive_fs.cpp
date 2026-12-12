@@ -200,14 +200,16 @@ bool CPluginFS::IsOurFS(CPluginFSInterfaceAbstract* fs)
 
 CPluginFSInterfaceAbstract* WINAPI CPluginInterfaceForFS::OpenFS(const char* fsName, int fsNameIndex)
 {
-    if (!GDriveAuth::AuthManager::GetInstance().IsAuthenticated())
+    // first sign-in, or the "sign in again?" question after an expiry; no browser after a decline
+    std::string err;
+    if (!GDriveAuth::AuthManager::GetInstance().EnsureSignedIn(SalamanderGeneral->GetMsgBoxParent(),
+                                                               GDriveAuth::SignInMode::OpenFs, &err))
     {
-        std::string err;
-        if (!GDriveAuth::AuthManager::GetInstance().LaunchInteractiveAuth(NULL, &err))
-        {
-            SalamanderGeneral->SalMessageBox(NULL, err.c_str(), LoadStr(IDS_PLUGINNAME), MB_OK | MB_ICONERROR);
-            return NULL;
-        }
+        // opening is a user action: always report; also marks the error as shown for the listing
+        GDriveAuth::AuthManager::GetInstance().ShouldReportSignInError();
+        SalamanderGeneral->SalMessageBox(SalamanderGeneral->GetMsgBoxParent(), err.c_str(),
+                                         LoadStr(IDS_PLUGINNAME), MB_OK | MB_ICONERROR);
+        return NULL;
     }
 
     CPluginFS* fs = new (std::nothrow) CPluginFS(fsName);
@@ -233,6 +235,15 @@ void WINAPI CPluginInterfaceForFS::CloseFS(CPluginFSInterfaceAbstract* fs)
 
 void WINAPI CPluginInterfaceForFS::ExecuteChangeDriveMenuItem(int panel)
 {
+    // explicit user command: signs in through the browser if needed (also after a declined prompt)
+    std::string err;
+    if (!GDriveAuth::AuthManager::GetInstance().EnsureSignedIn(SalamanderGeneral->GetMsgBoxParent(),
+                                                               GDriveAuth::SignInMode::Explicit, &err))
+    {
+        SalamanderGeneral->SalMessageBox(SalamanderGeneral->GetMsgBoxParent(), err.c_str(),
+                                         LoadStr(IDS_PLUGINNAME), MB_OK | MB_ICONERROR);
+        return;
+    }
     int failReason = 0;
     SalamanderGeneral->ChangePanelPathToPluginFS(panel, AssignedFSName, "\\", &failReason);
 }

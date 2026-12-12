@@ -1,0 +1,70 @@
+<!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML//EN">
+<HTML>
+<HEAD>
+<meta name="GENERATOR" content="Microsoft&reg; HTML Help Workshop 4.1">
+<!-- Sitemap 1.0 -->
+</HEAD>
+<BODY>
+<UL>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Google Drive plugin">
+		<param name="Local" value="hh\pages\introduction.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Installation">
+		<param name="Local" value="hh\pages\install.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="API credentials">
+		<param name="Local" value="hh\pages\credentials.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="OAuth client ID">
+		<param name="Local" value="hh\pages\credentials.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Client secret">
+		<param name="Local" value="hh\pages\credentials.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Test user">
+		<param name="Local" value="hh\pages\credentials.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Consent screen">
+		<param name="Local" value="hh\pages\credentials.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Google Cloud project">
+		<param name="Local" value="hh\pages\credentials.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Browsing">
+		<param name="Local" value="hh\pages\browsing.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Search">
+		<param name="Local" value="hh\pages\browsing.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Trash">
+		<param name="Local" value="hh\pages\browsing.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Accounts">
+		<param name="Local" value="hh\pages\accounts.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Configuration">
+		<param name="Local" value="hh\pages\config_accounts.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Cache">
+		<param name="Local" value="hh\pages\config_cache.htm">
+	</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Troubleshooting">
+		<param name="Local" value="hh\pages\troubleshooting.htm">
+	</OBJECT>
+</UL>
+</BODY></HTML>

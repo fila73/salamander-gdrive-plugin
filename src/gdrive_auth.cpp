@@ -8,6 +8,7 @@
 #include "gdrive_http.h"
 #include "gdrive_json.h"
 #include <algorithm>
+#include <atomic>
 
 namespace GDriveAuth
 {
@@ -54,6 +55,16 @@ static bool DpapiDecrypt(const BYTE* pData, DWORD cbData, std::string& outPlainT
     outPlainText.assign((const char*)outBlob.pbData, outBlob.cbData);
     LocalFree(outBlob.pbData);
     return true;
+}
+
+bool AuthManager::ProtectSecret(const std::string& plainText, std::vector<BYTE>& outBytes)
+{
+    return DpapiEncrypt(plainText, L"Google Drive Client Secret", outBytes);
+}
+
+bool AuthManager::UnprotectSecret(const BYTE* data, DWORD size, std::string& outPlainText)
+{
+    return DpapiDecrypt(data, size, outPlainText);
 }
 
 static std::wstring MakeSafeAccountKey(const std::string& email)
@@ -124,6 +135,7 @@ bool AuthManager::IsAuthenticated()
 
 std::string AuthManager::GetAccountDisplay() const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     if (!m_tokens.accountEmail.empty())
         return m_tokens.accountEmail;
     if (!m_tokens.accountName.empty())
@@ -131,6 +143,227 @@ std::string AuthManager::GetAccountDisplay() const
     if (!m_tokens.refreshToken.empty() || !m_tokens.accessToken.empty())
         return "Connected";
     return "Not connected";
+}
+
+
+// value of "state" in "GET /oauth2callback?...", URL-decoded; empty when missing
+static std::string CallbackState(const std::string& request)
+{
+    size_t start = 20; // after "GET /oauth2callback?"
+    size_t end = request.find_first_of(" \r\n", start);
+    std::string query = request.substr(start, end == std::string::npos ? std::string::npos : end - start);
+    size_t pos = 0;
+    while (pos <= query.size())
+    {
+        size_t amp = query.find('&', pos);
+        std::string param = query.substr(pos, amp == std::string::npos ? std::string::npos : amp - pos);
+        if (param.compare(0, 6, "state=") == 0)
+            return AuthManager::UrlDecode(param.substr(6));
+        if (amp == std::string::npos)
+            break;
+        pos = amp + 1;
+    }
+    return std::string();
+}
+
+static std::string HtmlEscape(const std::string& in)
+{
+    std::string out;
+    out.reserve(in.size());
+    for (char ch : in)
+    {
+        switch (ch)
+        {
+        case '&': out += "&amp;"; break;
+        case '<': out += "&lt;"; break;
+        case '>': out += "&gt;"; break;
+        case '"': out += "&quot;"; break;
+        case '\'': out += "&#39;"; break;
+        default: out += ch;
+        }
+    }
+    return out;
+}
+
+// Refresh failed because the grant is gone (expired / revoked / password changed): only a new sign-in helps.
+static bool IsReauthRequired(const std::string& body)
+{
+    static const char* markers[] = {"invalid_grant", "interaction_required"};
+    for (const char* m : markers)
+        if (body.find(m) != std::string::npos)
+            return true;
+    return false;
+}
+
+static DWORD s_mainThreadId = 0;
+// set while the main thread shows the re-sign-in question or waits for the browser; the message box
+// pumps messages, so a nested panel refresh must not start a second prompt
+static std::atomic<bool> s_signInActive{false};
+
+static std::string LowerEmail(const std::string& email)
+{
+    std::string s = email;
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return (char)tolower(c); });
+    return s;
+}
+
+void AuthManager::SetMainThreadId(DWORD id)
+{
+    s_mainThreadId = id;
+}
+
+bool AuthManager::IsMainThread()
+{
+    return s_mainThreadId != 0 && GetCurrentThreadId() == s_mainThreadId;
+}
+
+bool AuthManager::IsDeclinedLocked() const
+{
+    return m_declinedAccounts.count(LowerEmail(m_tokens.accountEmail)) != 0;
+}
+
+// any successful sign-in: the account may prompt again later, errors are reported again
+void AuthManager::OnSignedInLocked()
+{
+    m_declinedAccounts.erase(LowerEmail(m_tokens.accountEmail));
+    m_reauthPending = false;
+    m_signInErrorReported = false;
+}
+
+bool AuthManager::ShouldReportSignInError()
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (m_signInErrorReported)
+        return false;
+    m_signInErrorReported = true;
+    return true;
+}
+
+// Called when the refresh token is dead. Drops it (memory and registry, the account entry stays),
+// then asks once whether to sign in again - only on the main thread. Worker threads (change check,
+// Find) never show UI: they fail with "sign-in expired" and the next main-thread operation asks.
+std::string AuthManager::ReauthAfterExpiry(const std::string& deadRefreshToken, std::string* errorOut)
+{
+    auto now = std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+    std::string email;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_tokens.refreshToken != deadRefreshToken)
+        {
+            // another sign-in replaced the token meanwhile
+            if (!m_tokens.accessToken.empty() && m_tokens.expiresAt > (now + 60))
+                return m_tokens.accessToken;
+            if (errorOut) *errorOut = LoadStr(IDS_AUTH_EXPIRED_DECLINED);
+            return "";
+        }
+        m_tokens.accessToken.clear();
+        m_tokens.refreshToken.clear();
+        m_tokens.expiresAt = 0;
+        m_reauthPending = true;
+        m_signInErrorReported = false;
+        email = m_tokens.accountEmail;
+    }
+
+    // remove the dead token from storage so it is not tried again after a restart
+    if (!email.empty())
+    {
+        std::wstring accSubKey = std::wstring(kRegAccountsSubKey) + L"\\" + MakeSafeAccountKey(email);
+        HKEY hKeyAcc = NULL;
+        if (RegOpenKeyExW(HKEY_CURRENT_USER, accSubKey.c_str(), 0, KEY_SET_VALUE, &hKeyAcc) == ERROR_SUCCESS)
+        {
+            RegDeleteValueW(hKeyAcc, kRegValRefreshToken);
+            RegCloseKey(hKeyAcc);
+        }
+    }
+    HKEY hKeyMain = NULL;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kRegSubKey, 0, KEY_SET_VALUE, &hKeyMain) == ERROR_SUCCESS)
+    {
+        RegDeleteValueW(hKeyMain, kRegValRefreshToken); // legacy single-account location
+        RegCloseKey(hKeyMain);
+    }
+
+    return PromptReauth(errorOut);
+}
+
+// Asks "sign in again?" for the active account whose token expired. Main thread only, once per
+// account until a successful sign-in; a decline is remembered, a failed/timed-out sign-in is not.
+std::string AuthManager::PromptReauth(std::string* errorOut)
+{
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (!IsMainThread() || IsDeclinedLocked() || !m_reauthPending)
+        {
+            if (errorOut) *errorOut = LoadStr(IDS_AUTH_EXPIRED_DECLINED);
+            return "";
+        }
+    }
+    if (s_signInActive.exchange(true))
+    {
+        if (errorOut) *errorOut = LoadStr(IDS_AUTH_IN_PROGRESS);
+        return "";
+    }
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_signInErrorReported = false; // the outcome of this question is reported once
+    }
+    HWND parent = SalamanderGeneral->GetMsgBoxParent();
+    int answer = SalamanderGeneral->ShowMessageBox(LoadStr(IDS_AUTH_EXPIRED_PROMPT), LoadStr(IDS_PLUGINNAME),
+                                                   MSGBOX_QUESTION);
+    s_signInActive = false;
+    if (answer != IDYES)
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_declinedAccounts.insert(LowerEmail(m_tokens.accountEmail));
+        if (errorOut) *errorOut = LoadStr(IDS_AUTH_EXPIRED_DECLINED);
+        return "";
+    }
+    std::string err;
+    if (!LaunchInteractiveAuth(parent, &err))
+    {
+        if (errorOut) *errorOut = err.empty() ? std::string(LoadStr(IDS_AUTH_EXPIRED_DECLINED)) : err;
+        return "";
+    }
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_tokens.accessToken;
+}
+
+bool AuthManager::EnsureSignedIn(HWND hParent, SignInMode mode, std::string* errorOut)
+{
+    bool pending = false;
+    bool declined = false;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (!m_tokens.refreshToken.empty() || !m_tokens.accessToken.empty())
+            return true;
+        pending = m_reauthPending;
+        declined = IsDeclinedLocked();
+    }
+    std::string notSignedIn = LoadStr(pending ? IDS_AUTH_EXPIRED_DECLINED : IDS_AUTH_NOT_SIGNED_IN);
+    if (!IsMainThread())
+    {
+        if (errorOut) *errorOut = notSignedIn;
+        return false;
+    }
+    switch (mode)
+    {
+    case SignInMode::Explicit:
+        return LaunchInteractiveAuth(hParent, errorOut);
+
+    case SignInMode::OpenFs:
+        if (declined)
+            break;
+        if (pending)
+            return !PromptReauth(errorOut).empty();
+        return LaunchInteractiveAuth(hParent, errorOut);
+
+    case SignInMode::Listing:
+        if (pending && !declined)
+            return !PromptReauth(errorOut).empty();
+        break;
+    }
+    if (errorOut) *errorOut = notSignedIn;
+    return false;
 }
 
 std::string AuthManager::GetValidAccessToken(std::string* errorOut)
@@ -172,6 +405,9 @@ std::string AuthManager::GetValidAccessToken(std::string* errorOut)
         auto resp = http.Post(kTokenEndpoint, postBody, "application/x-www-form-urlencoded");
         if (!resp.success)
         {
+            // HTTP 400 with invalid_grant also lands here: the body tells the grant is gone
+            if (IsReauthRequired(resp.body))
+                return ReauthAfterExpiry(refreshToken, errorOut);
             if (errorOut) *errorOut = "Token refresh HTTP request failed: " + resp.errorMessage;
             return "";
         }
@@ -179,6 +415,8 @@ std::string AuthManager::GetValidAccessToken(std::string* errorOut)
         auto json = GDriveJson::Value::Parse(resp.body);
         if (!json.IsObject() || !json.Has("access_token"))
         {
+            if (IsReauthRequired(resp.body))
+                return ReauthAfterExpiry(refreshToken, errorOut);
             std::string errDesc = json.GetString("error_description", json.GetString("error", "Unknown token error"));
             if (errorOut) *errorOut = "Token refresh failed: " + errDesc;
             return "";
@@ -192,16 +430,37 @@ std::string AuthManager::GetValidAccessToken(std::string* errorOut)
 
         {
             std::lock_guard<std::mutex> lock(m_mutex);
-            m_tokens.accessToken = newAccessToken;
-            m_tokens.expiresAt = now + expiresIn;
+            if (m_tokens.refreshToken == refreshToken)
+            {
+                m_tokens.accessToken = newAccessToken;
+                m_tokens.expiresAt = now + expiresIn;
+                return newAccessToken;
+            }
         }
-
-        return newAccessToken;
+        // the account was switched (or re-signed in) during the refresh: this token belongs to the
+        // previous session, so drop it and get one for the account that is active now
+        return GetValidAccessToken(errorOut);
     }
 
+    // no token: after an expiry detected on a worker thread the next main-thread call asks here
+    if (IsMainThread())
+    {
+        bool pending = false;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            pending = m_reauthPending && !IsDeclinedLocked();
+        }
+        if (pending)
+            return PromptReauth(errorOut);
+    }
     if (errorOut && errorOut->empty())
     {
-        *errorOut = "No valid authentication tokens available. Please sign in.";
+        bool pending = false;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            pending = m_reauthPending;
+        }
+        *errorOut = LoadStr(pending ? IDS_AUTH_EXPIRED_DECLINED : IDS_AUTH_NOT_SIGNED_IN);
     }
     return "";
 }
@@ -330,7 +589,7 @@ std::string AuthManager::ComputePkceChallenge(const std::string& verifier)
     return Base64UrlEncode(hash, sizeof(hash));
 }
 
-bool AuthManager::FetchUserInfo(const std::string& accessToken)
+bool AuthManager::FetchUserInfo(const std::string& accessToken, std::string& email, std::string& name)
 {
     GDriveHttp::HttpClient http;
     auto resp = http.Get("https://www.googleapis.com/drive/v3/about?fields=user", accessToken);
@@ -340,8 +599,8 @@ bool AuthManager::FetchUserInfo(const std::string& accessToken)
         if (json.IsObject() && json.Has("user"))
         {
             const auto& user = json.GetObject("user");
-            m_tokens.accountEmail = user.GetString("emailAddress");
-            m_tokens.accountName = user.GetString("displayName");
+            email = user.GetString("emailAddress");
+            name = user.GetString("displayName");
             return true;
         }
     }
@@ -350,7 +609,38 @@ bool AuthManager::FetchUserInfo(const std::string& accessToken)
 
 bool AuthManager::LaunchInteractiveAuth(HWND hParent, std::string* errorOut)
 {
-    if (m_clientId.empty())
+    // the browser wait blocks the caller for up to 120 s; workers must never start it
+    if (!IsMainThread())
+    {
+        if (errorOut) *errorOut = LoadStr(IDS_AUTH_NOT_SIGNED_IN);
+        return false;
+    }
+    struct ActiveGuard
+    {
+        bool owner;
+        ActiveGuard() : owner(!s_signInActive.exchange(true)) {}
+        ~ActiveGuard()
+        {
+            if (owner)
+                s_signInActive = false;
+        }
+    } activeGuard;
+    if (!activeGuard.owner)
+    {
+        // the "sign in again?" question or another browser sign-in is open
+        if (errorOut) *errorOut = LoadStr(IDS_AUTH_IN_PROGRESS);
+        return false;
+    }
+    std::string clientId;
+    std::string clientSecret;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_signInErrorReported = false; // a new attempt reports its own failure
+        clientId = m_clientId;
+        clientSecret = m_clientSecret;
+    }
+
+    if (clientId.empty())
     {
         if (errorOut) *errorOut = LoadStr(IDS_ERR_NO_CLIENT_ID);
         return false;
@@ -397,7 +687,7 @@ bool AuthManager::LaunchInteractiveAuth(HWND hParent, std::string* errorOut)
 
     int assignedPort = ntohs(service.sin_port);
 
-    if (listen(listener, 1) == SOCKET_ERROR)
+    if (listen(listener, SOMAXCONN) == SOCKET_ERROR)
     {
         closesocket(listener);
         WSACleanup();
@@ -413,7 +703,7 @@ bool AuthManager::LaunchInteractiveAuth(HWND hParent, std::string* errorOut)
 
     // Build Google OAuth authorization URL
     std::string authUrl = "https://accounts.google.com/o/oauth2/v2/auth?"
-                          "client_id=" + GDriveHttp::HttpClient::UrlEncode(m_clientId) +
+                          "client_id=" + GDriveHttp::HttpClient::UrlEncode(clientId) +
                           "&redirect_uri=" + GDriveHttp::HttpClient::UrlEncode(redirectUri) +
                           "&response_type=code" +
                           "&scope=" + GDriveHttp::HttpClient::UrlEncode(kOAuthScope) +
@@ -434,32 +724,98 @@ bool AuthManager::LaunchInteractiveAuth(HWND hParent, std::string* errorOut)
         return false;
     }
 
-    // Set socket receive timeout to 120 seconds
-    DWORD timeoutMs = 120000;
-    setsockopt(listener, SOL_SOCKET, SO_RCVTIMEO, (const char*)&timeoutMs, sizeof(timeoutMs));
+    // Wait up to 120 s for the browser's redirect. SO_RCVTIMEO does not bound accept() on Windows, so
+    // select() drives the wait; the browser may also open extra connections (pre-connect, favicon), which
+    // are served or dropped while waiting for the request to /oauth2callback.
+    const ULONGLONG deadline = GetTickCount64() + 120000;
+    struct PendingClient
+    {
+        SOCKET sock;
+        std::string data;
+    };
+    std::vector<PendingClient> clients;
+    SOCKET clientSock = INVALID_SOCKET;
+    std::string requestStr;
+    while (clientSock == INVALID_SOCKET)
+    {
+        ULONGLONG nowTick = GetTickCount64();
+        if (nowTick >= deadline)
+            break;
+        ULONGLONG left = deadline - nowTick;
 
-    SOCKET clientSock = accept(listener, NULL, NULL);
+        fd_set readSet;
+        FD_ZERO(&readSet);
+        FD_SET(listener, &readSet);
+        for (const PendingClient& c : clients)
+            if (readSet.fd_count < FD_SETSIZE)
+                FD_SET(c.sock, &readSet);
+        timeval tv;
+        tv.tv_sec = (long)(left / 1000);
+        tv.tv_usec = (long)((left % 1000) * 1000);
+        int sel = select(0, &readSet, NULL, NULL, &tv);
+        if (sel <= 0)
+            break; // timeout or socket error
+
+        for (size_t i = 0; i < clients.size() && clientSock == INVALID_SOCKET;)
+        {
+            PendingClient& c = clients[i];
+            if (!FD_ISSET(c.sock, &readSet))
+            {
+                i++;
+                continue;
+            }
+            char chunk[2048];
+            int got = recv(c.sock, chunk, sizeof(chunk), 0);
+            if (got <= 0)
+            {
+                closesocket(c.sock);
+                clients.erase(clients.begin() + i);
+                continue;
+            }
+            c.data.append(chunk, got);
+            if (c.data.find("\r\n\r\n") == std::string::npos && c.data.size() < 16384)
+            {
+                i++;
+                continue;
+            }
+            // only the redirect carrying our own state ends the wait (also for error=...); anything
+            // else, e.g. a stale or forged callback, gets 404 and the wait goes on
+            if (c.data.compare(0, 20, "GET /oauth2callback?") == 0 && CallbackState(c.data) == state)
+            {
+                clientSock = c.sock;
+                requestStr = c.data;
+                clients.erase(clients.begin() + i);
+                break;
+            }
+            static const char notFound[] = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            send(c.sock, notFound, (int)sizeof(notFound) - 1, 0);
+            closesocket(c.sock);
+            clients.erase(clients.begin() + i);
+        }
+
+        if (clientSock == INVALID_SOCKET && FD_ISSET(listener, &readSet))
+        {
+            SOCKET s = accept(listener, NULL, NULL);
+            if (s != INVALID_SOCKET)
+            {
+                if (clients.size() < 32)
+                    clients.push_back({s, std::string()});
+                else
+                    closesocket(s);
+            }
+        }
+    }
+    for (const PendingClient& c : clients)
+        closesocket(c.sock);
+
     if (clientSock == INVALID_SOCKET)
     {
         closesocket(listener);
         WSACleanup();
-        if (errorOut) *errorOut = "Authorization timeout or canceled by user";
+        if (errorOut) *errorOut = LoadStr(IDS_AUTH_TIMEOUT);
         return false;
     }
 
-    // Read HTTP GET request from browser
-    std::vector<char> buffer(4096, 0);
-    int bytesReceived = recv(clientSock, buffer.data(), (int)buffer.size() - 1, 0);
-    if (bytesReceived <= 0)
-    {
-        closesocket(clientSock);
-        closesocket(listener);
-        WSACleanup();
-        if (errorOut) *errorOut = "Failed to read response from browser";
-        return false;
-    }
-
-    std::string requestStr(buffer.data(), bytesReceived);
     std::string authCode;
     std::string returnedState;
     std::string authError;
@@ -515,7 +871,8 @@ bool AuthManager::LaunchInteractiveAuth(HWND hParent, std::string* errorOut)
                    "h2{color:#d93025;margin-top:0;}p{font-size:16px;line-height:1.5;}</style></head>"
                    "<body><div class='card'>"
                    "<h2>&#x274C; Authentication Failed</h2>"
-                   "<p>" + (authError.empty() ? "State mismatch or invalid authorization code." : authError) + "</p>"
+                   "<p>" + (authError.empty() ? std::string("State mismatch or invalid authorization code.")
+                                              : HtmlEscape(UrlDecode(authError))) + "</p>"
                    "</div></body></html>";
     }
 
@@ -531,7 +888,11 @@ bool AuthManager::LaunchInteractiveAuth(HWND hParent, std::string* errorOut)
 
     if (authCode.empty())
     {
-        if (errorOut) *errorOut = "Did not receive authorization code from Google (error=" + authError + ")";
+        // e.g. error=access_denied when the user cancels on Google's consent page
+        authError = UrlDecode(authError);
+        char msg[1024];
+        _snprintf_s(msg, _TRUNCATE, LoadStr(IDS_AUTH_DENIED), authError.empty() ? "?" : authError.c_str());
+        if (errorOut) *errorOut = msg;
         return false;
     }
 
@@ -543,10 +904,10 @@ bool AuthManager::LaunchInteractiveAuth(HWND hParent, std::string* errorOut)
 
     // Exchange auth code for tokens via HTTPS POST
     GDriveHttp::HttpClient http;
-    std::string postBody = "client_id=" + GDriveHttp::HttpClient::UrlEncode(m_clientId);
-    if (!m_clientSecret.empty())
+    std::string postBody = "client_id=" + GDriveHttp::HttpClient::UrlEncode(clientId);
+    if (!clientSecret.empty())
     {
-        postBody += "&client_secret=" + GDriveHttp::HttpClient::UrlEncode(m_clientSecret);
+        postBody += "&client_secret=" + GDriveHttp::HttpClient::UrlEncode(clientSecret);
     }
     postBody += "&code=" + GDriveHttp::HttpClient::UrlEncode(authCode) +
                 "&code_verifier=" + GDriveHttp::HttpClient::UrlEncode(codeVerifier) +
@@ -568,22 +929,30 @@ bool AuthManager::LaunchInteractiveAuth(HWND hParent, std::string* errorOut)
         return false;
     }
 
+    std::string newAccessToken = json.GetString("access_token");
+    std::string newRefreshToken = json.Has("refresh_token") ? json.GetString("refresh_token") : std::string();
+    int expiresIn = json.GetInt("expires_in", 3600);
+
+    // the user info request runs without the lock
+    std::string email, name;
+    bool haveUser = FetchUserInfo(newAccessToken, email, name);
+
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        m_tokens.accessToken = json.GetString("access_token");
-        if (json.Has("refresh_token"))
-        {
-            m_tokens.refreshToken = json.GetString("refresh_token");
-        }
-        int expiresIn = json.GetInt("expires_in", 3600);
-
+        m_tokens.accessToken = newAccessToken;
+        if (!newRefreshToken.empty())
+            m_tokens.refreshToken = newRefreshToken;
         auto now = std::chrono::duration_cast<std::chrono::seconds>(
             std::chrono::system_clock::now().time_since_epoch()).count();
         m_tokens.expiresAt = now + expiresIn;
-
-        FetchUserInfo(m_tokens.accessToken);
-        SaveTokens();
+        if (haveUser)
+        {
+            m_tokens.accountEmail = email;
+            m_tokens.accountName = name;
+        }
+        OnSignedInLocked();
     }
+    SaveTokens();
 
     return true;
 }
@@ -593,6 +962,7 @@ void AuthManager::Logout()
     std::lock_guard<std::mutex> lock(m_mutex);
     std::string email = m_tokens.accountEmail;
     m_tokens = AuthTokens();
+    m_reauthPending = false;
 
     if (!email.empty())
     {
@@ -615,20 +985,30 @@ void AuthManager::Logout()
 
 bool AuthManager::SaveTokens()
 {
-    if (m_tokens.refreshToken.empty())
+    // snapshot under the lock, registry I/O outside it
+    AuthTokens tokens;
+    std::string clientIdSnap;
+    std::string clientSecretSnap;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        tokens = m_tokens;
+        clientIdSnap = m_clientId;
+        clientSecretSnap = m_clientSecret;
+    }
+    if (tokens.refreshToken.empty())
         return false;
 
     // Encrypt refresh token with Windows DPAPI
     std::vector<BYTE> encRefresh;
-    if (!DpapiEncrypt(m_tokens.refreshToken, L"Google Drive Refresh Token", encRefresh))
+    if (!DpapiEncrypt(tokens.refreshToken, L"Google Drive Refresh Token", encRefresh))
     {
         return false;
     }
 
     std::vector<BYTE> encSecret;
-    if (!m_clientSecret.empty())
+    if (!clientSecretSnap.empty())
     {
-        DpapiEncrypt(m_clientSecret, L"Google Drive Client Secret", encSecret);
+        DpapiEncrypt(clientSecretSnap, L"Google Drive Client Secret", encSecret);
     }
 
     // 1. Save main plugin config (ClientId, EncryptedClientSecret, ActiveAccount)
@@ -636,7 +1016,7 @@ bool AuthManager::SaveTokens()
     DWORD disposition = 0;
     if (RegCreateKeyExW(HKEY_CURRENT_USER, kRegSubKey, 0, NULL, 0, KEY_WRITE, NULL, &hKeyMain, &disposition) == ERROR_SUCCESS)
     {
-        std::wstring wClientId = GDriveHttp::HttpClient::Utf8ToWide(m_clientId);
+        std::wstring wClientId = GDriveHttp::HttpClient::Utf8ToWide(clientIdSnap);
         RegSetValueExW(hKeyMain, kRegValClientId, 0, REG_SZ, (const BYTE*)wClientId.c_str(), (DWORD)(wClientId.length() + 1) * sizeof(wchar_t));
 
         if (!encSecret.empty())
@@ -645,9 +1025,9 @@ bool AuthManager::SaveTokens()
             RegDeleteValueW(hKeyMain, kRegValClientSecret); // Remove legacy plaintext if present
         }
 
-        if (!m_tokens.accountEmail.empty())
+        if (!tokens.accountEmail.empty())
         {
-            std::wstring wEmail = GDriveHttp::HttpClient::Utf8ToWide(m_tokens.accountEmail);
+            std::wstring wEmail = GDriveHttp::HttpClient::Utf8ToWide(tokens.accountEmail);
             RegSetValueExW(hKeyMain, kRegValActiveAccount, 0, REG_SZ, (const BYTE*)wEmail.c_str(), (DWORD)(wEmail.length() + 1) * sizeof(wchar_t));
         }
 
@@ -655,27 +1035,27 @@ bool AuthManager::SaveTokens()
     }
 
     // 2. Save under Accounts\<safe_email>
-    if (!m_tokens.accountEmail.empty())
+    if (!tokens.accountEmail.empty())
     {
-        std::wstring wSafeKey = MakeSafeAccountKey(m_tokens.accountEmail);
+        std::wstring wSafeKey = MakeSafeAccountKey(tokens.accountEmail);
         std::wstring accSubKey = std::wstring(kRegAccountsSubKey) + L"\\" + wSafeKey;
         HKEY hKeyAcc = NULL;
         if (RegCreateKeyExW(HKEY_CURRENT_USER, accSubKey.c_str(), 0, NULL, 0, KEY_WRITE, NULL, &hKeyAcc, &disposition) == ERROR_SUCCESS)
         {
             RegSetValueExW(hKeyAcc, kRegValRefreshToken, 0, REG_BINARY, encRefresh.data(), (DWORD)encRefresh.size());
 
-            std::wstring wEmail = GDriveHttp::HttpClient::Utf8ToWide(m_tokens.accountEmail);
+            std::wstring wEmail = GDriveHttp::HttpClient::Utf8ToWide(tokens.accountEmail);
             RegSetValueExW(hKeyAcc, kRegValAccountEmail, 0, REG_SZ, (const BYTE*)wEmail.c_str(), (DWORD)(wEmail.length() + 1) * sizeof(wchar_t));
 
-            if (!m_tokens.accountName.empty())
+            if (!tokens.accountName.empty())
             {
-                std::wstring wName = GDriveHttp::HttpClient::Utf8ToWide(m_tokens.accountName);
+                std::wstring wName = GDriveHttp::HttpClient::Utf8ToWide(tokens.accountName);
                 RegSetValueExW(hKeyAcc, kRegValAccountName, 0, REG_SZ, (const BYTE*)wName.c_str(), (DWORD)(wName.length() + 1) * sizeof(wchar_t));
             }
 
-            if (!m_clientId.empty())
+            if (!clientIdSnap.empty())
             {
-                std::wstring wCid = GDriveHttp::HttpClient::Utf8ToWide(m_clientId);
+                std::wstring wCid = GDriveHttp::HttpClient::Utf8ToWide(clientIdSnap);
                 RegSetValueExW(hKeyAcc, kRegValClientId, 0, REG_SZ, (const BYTE*)wCid.c_str(), (DWORD)(wCid.length() + 1) * sizeof(wchar_t));
             }
 
@@ -688,7 +1068,7 @@ bool AuthManager::SaveTokens()
             RegCloseKey(hKeyAcc);
         }
 
-        GDriveCache::CacheManager::GetInstance().SetCurrentAccount(m_tokens.accountEmail);
+        GDriveCache::CacheManager::GetInstance().SetCurrentAccount(tokens.accountEmail);
     }
 
     return true;
@@ -786,6 +1166,9 @@ bool AuthManager::LoadSavedTokens()
         m_tokens.accountName = GDriveHttp::HttpClient::WideToUtf8(szName);
     }
 
+    // a known account without a refresh token (removed after it expired) asks to sign in again
+    m_reauthPending = !m_tokens.accountEmail.empty() && m_tokens.refreshToken.empty();
+
     // Read encrypted refresh token
     DWORD cbData = 0;
     if (RegQueryValueExW(hKeyAcc, kRegValRefreshToken, NULL, NULL, NULL, &cbData) != ERROR_SUCCESS || cbData == 0)
@@ -809,6 +1192,7 @@ bool AuthManager::LoadSavedTokens()
     }
 
     m_tokens.refreshToken = decRefreshToken;
+    m_reauthPending = m_tokens.refreshToken.empty() && !m_tokens.accountEmail.empty();
 
     if (!m_tokens.accountEmail.empty())
     {
@@ -977,13 +1361,17 @@ bool AuthManager::SwitchAccount(const std::string& email)
     }
     RegCloseKey(hKeyAcc);
 
-    if (newRefreshToken.empty())
+    // an account whose expired token was removed can still be selected; the next opening asks to sign in
+    if (newRefreshToken.empty() && newEmail.empty())
     {
         return false;
     }
 
     {
         std::lock_guard<std::mutex> lock(m_mutex);
+        m_declinedAccounts.erase(LowerEmail(newEmail)); // explicit choice: ask again for this account
+        m_reauthPending = newRefreshToken.empty();
+        m_signInErrorReported = false;
         m_tokens.accountEmail = newEmail;
         m_tokens.accountName = newName;
         m_tokens.refreshToken = newRefreshToken;
@@ -1006,7 +1394,8 @@ bool AuthManager::SwitchAccount(const std::string& email)
     GDriveCache::CacheManager::GetInstance().SwitchAccount(newEmail);
 
     // Refresh token for the new account
-    GetValidAccessToken();
+    if (!newRefreshToken.empty())
+        GetValidAccessToken();
 
     return true;
 }

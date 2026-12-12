@@ -1,0 +1,30 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+<head>
+<title>Configuration: Cache &amp; Sync</title>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<link rel="stylesheet" type="text/css" href="../gdrive_help.css" />
+</head>
+<body>
+<div id="help_page">
+<div class="header">Open Salamander: Plugins: Google Drive: Configuration: Cache &amp; Sync</div>
+<div class="page">
+<h1>Configuration: Cache &amp; Sync</h1>
+<p>Open <b>Plugins &gt; Google Drive &gt; Configuration...</b> and select the page <b>Cache &amp; Sync</b>.</p>
+<h2>How the cache works</h2>
+<p>Folder listings are kept in memory and, if enabled, saved to disk so that browsing is instant even after Salamander restarts.
+The cache files are stored per account in <code>%APPDATA%\Open Salamander\plugins\gdrive\</code> (files <code>cache_*.bin</code>).
+Instead of downloading folders again, the plugin asks Google Drive which items changed (Changes API) and refreshes only the affected folders; nothing is requested when nothing has changed.</p>
+<h2>Options</h2>
+<dl>
+<dt>Enable persistent metadata cache on disk</dt><dd>Saves the cache between sessions.</dd>
+<dt>Changes check frequency (TTL)</dt><dd>How often the plugin looks for changes: 10 seconds, 30 seconds, 1 minute, 5 minutes, or <i>Manual only (Ctrl+R)</i>.</dd>
+<dt>Ctrl+R: Do not force reload if current folder is unchanged</dt><dd>Ctrl+R then checks for changes first and reloads the folder only when something changed.</dd>
+<dt>Enable detailed debug logging to file</dt><dd>Writes <code>gdrive_debug.log</code> into the same folder as the cache. Useful for bug reports; it may contain file names, so check it before sharing, and switch it off afterwards.</dd>
+<dt>Clear Cache for Active Account</dt><dd>Deletes the cached data of the active account. The next browsing reads the folders from Google Drive again.</dd>
+</dl>
+</div>
+<div class="footer">&#169; 2026 fila73. GPL-2.0-or-later</div>
+</div>
+</body>
+</html>

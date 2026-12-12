@@ -8,6 +8,8 @@
 #include <memory>
 #include <mutex>
 #include <cstdint>
+#include <set>
+#include <vector>
 #include <windows.h>
 
 namespace GDriveAuth
@@ -36,10 +38,31 @@ struct AccountProfile
     bool isActive = false;
 };
 
+// Who asks for a signed-in session (decides whether a browser sign-in may start).
+enum class SignInMode
+{
+    Explicit, // user command (Open Google Drive, Add Account): always signs in, clears a decline
+    OpenFs,   // panel opens the file system: first sign-in, or asks once after expiry
+    Listing   // panel listing/refresh: never starts the browser on its own, may only ask after expiry
+};
+
 class AuthManager
 {
 public:
+    static std::string UrlDecode(const std::string& in);
+    // Windows DPAPI (current user) protection for secrets stored in the registry
+    static bool ProtectSecret(const std::string& plainText, std::vector<BYTE>& outBytes);
+    static bool UnprotectSecret(const BYTE* data, DWORD size, std::string& outPlainText);
     static AuthManager& GetInstance();
+
+    // Salamander's main thread (captured at plugin entry); prompts and browser sign-in run only there.
+    static void SetMainThreadId(DWORD id);
+    static bool IsMainThread();
+
+    // Makes sure a session exists according to 'mode'; on failure sets errorOut and returns false.
+    bool EnsureSignedIn(HWND hParent, SignInMode mode, std::string* errorOut);
+    // TRUE the first time after a sign-in failure/decline (so a refresh loop shows the error only once).
+    bool ShouldReportSignInError();
 
     void Initialize(const std::string& customClientId = "", const std::string& customClientSecret = "");
     bool IsAuthenticated();
@@ -60,7 +83,11 @@ public:
 
     const std::string& GetClientId() const { return m_clientId; }
     void SetClientId(const std::string& id);
-    const std::string& GetClientSecret() const { return m_clientSecret; }
+    std::string GetClientSecret() const
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return m_clientSecret;
+    }
     void SetClientSecret(const std::string& secret);
 
     const AuthTokens& GetTokens() const { return m_tokens; }
@@ -73,15 +100,22 @@ private:
     std::string m_clientId;
     std::string m_clientSecret;
     AuthTokens m_tokens;
-    std::mutex m_mutex;
+    mutable std::mutex m_mutex;
+    std::set<std::string> m_declinedAccounts; // lower-case e-mails whose re-sign-in prompt the user declined
+    bool m_reauthPending = false;             // active account is known but its refresh token is gone
+    bool m_signInErrorReported = false;
 
+    std::string ReauthAfterExpiry(const std::string& deadRefreshToken, std::string* errorOut);
+    std::string PromptReauth(std::string* errorOut);
+    bool IsDeclinedLocked() const;
+    void OnSignedInLocked();
     bool RefreshAccessTokenInternal(std::string* errorOut = nullptr);
-    bool FetchUserInfo(const std::string& accessToken);
+    // HTTP only: does not touch m_tokens and must be called without m_mutex held
+    static bool FetchUserInfo(const std::string& accessToken, std::string& email, std::string& name);
 
     static std::string GenerateRandomString(size_t length);
     static std::string ComputePkceChallenge(const std::string& verifier);
     static std::string Base64UrlEncode(const unsigned char* data, size_t length);
-    static std::string UrlDecode(const std::string& in);
 };
 
 } // namespace GDriveAuth

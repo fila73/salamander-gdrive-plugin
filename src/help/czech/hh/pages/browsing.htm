@@ -1,0 +1,62 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="cs" lang="cs">
+<head>
+<title>Procházení a práce se soubory</title>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<link rel="stylesheet" type="text/css" href="../gdrive_help.css" />
+</head>
+<body>
+<div id="help_page">
+<div class="header">Open Salamander: Plugins: Google Disk: Procházení a práce se soubory</div>
+<div class="page">
+<h1>Procházení a práce se soubory</h1>
+<h2>Otevření Google Disku</h2>
+<p>Stiskněte <b>Alt+F1</b> / <b>Alt+F2</b> a zvolte <b>gdrive:</b>, nebo použijte <b>Plugins &gt; Google Disk &gt; Otevřít Google Disk</b>. Kořen obsahuje <i>Můj disk</i>, volitelně <i>Sdílené disky</i>
+(viz <a href="config_display.htm">Zobrazení a soubory</a>) a virtuální složky:</p>
+<ul>
+<li><b>Starred</b> - položky označené hvězdičkou (název složky se v panelu zobrazuje anglicky).</li>
+<li><b>Recent</b> - nedávno změněné soubory.</li>
+<li><b>Trash</b> - Koš, smazané položky; lze je obnovit.</li>
+</ul>
+<p>Volné a celkové místo na Disku se zobrazuje v patičce panelu.</p>
+<h2>Sloupce panelu</h2>
+<p>Kromě názvu, velikosti a data plugin nabízí sloupce <b>Vlastník</b>, <b>Upravil</b> (kdo soubor naposledy upravil), <b>Sdíleno</b> (Ano/Ne) a <b>Hvězdička</b>. Lze je řadit a měnit jejich šířku jako ostatní sloupce.</p>
+<h2>Duplicitní názvy</h2>
+<p>Google Disk povoluje více položek se stejným názvem v jedné složce. Plugin proto připojí v hranatých závorkách posledních šest znaků ID z Disku, například <code>Report [mK9xQ2].pdf</code>, aby bylo možné každou položku jednoznačně oslovit.</p>
+<h2>Operace se soubory</h2>
+<table>
+<tr><th>Klávesa</th><th>Akce</th></tr>
+<tr><td>F3</td><td>Zobrazení souboru ve vnitřním prohlížeči (nejprve se stáhne do dočasného umístění).</td></tr>
+<tr><td>F5 (z diskového panelu)</td><td>Nahrání souborů a složek do aktuální složky na Disku. Plugin nejprve spočítá položky a bajty a poté zobrazuje průběh aktuálního souboru i celé dávky.</td></tr>
+<tr><td>F5 (z panelu Disku)</td><td>Stažení souborů a složek do diskového panelu s ukazatelem průběhu.</td></tr>
+<tr><td>F7</td><td>Vytvoření složky.</td></tr>
+<tr><td>Shift+F6</td><td>Rychlé přejmenování.</td></tr>
+<tr><td>F8</td><td>Přesun položky do koše Google Disku.</td></tr>
+<tr><td>Shift+F8</td><td>Trvalé smazání položky.</td></tr>
+<tr><td>Alt+F10, Mezerník</td><td>Výpočet velikosti složky (Esc zruší). Mezerník na složce ji také označí a posune kurzor dál.</td></tr>
+<tr><td>Ctrl+R</td><td>Obnovení složky (viz <a href="config_cache.htm">Mezipaměť a synchronizace</a>).</td></tr>
+<tr><td>Alt+F7</td><td>Hledání na Google Disku.</td></tr>
+</table>
+<p>Akce, které Google pro danou položku nepovoluje (například smazání nebo přejmenování položky jen pro čtení), jsou podle vašich oprávnění zakázány nebo odmítnuty.</p>
+<h2>Konflikty</h2>
+<p>Pokud při nahrávání nebo stahování už existuje soubor nebo složka se stejným názvem, dialog nabídne <b>Přepsat</b> (u složek sloučit), <b>Ponechat obojí</b>, <b>Přeskočit</b> a volbu <b>Použít pro všechny</b>.</p>
+<h2>Názvy stahovaných souborů</h2>
+<p>Znaky, které Windows v názvech souborů nepovoluje (<code>\ / : * ? " &lt; &gt; |</code>), lze při stahování nahradit; viz <a href="config_display.htm">Zobrazení a soubory</a>.</p>
+<h2>Dokumenty, tabulky a prezentace Google</h2>
+<p>Tyto nativní soubory Google nemají běžný obsah souboru. Při stažení nebo zobrazení se převádějí: Dokumenty do <code>.docx</code>, Tabulky do <code>.xlsx</code>, Prezentace do <code>.pptx</code> (nebo <code>.pdf</code>).</p>
+<h2>Místní nabídka a nabídka pluginu</h2>
+<p>Místní nabídka na Disku obsahuje <b>Otevřít ve webovém prohlížeči</b>, <b>Kopírovat odkaz do schránky</b>, <b>Přidat hvězdičku</b> / <b>Odebrat hvězdičku</b>, <b>Obnovit z koše</b>, <b>Vysypat koš...</b> a <b>Spočítat velikost složky...</b>.
+Nabídka <b>Plugins &gt; Google Disk</b> obsahuje Otevřít Google Disk, Spočítat velikost složky, Odpojit / Odhlásit, Nastavení, Nápovědu a O aplikaci.</p>
+<h2>Hledání (Alt+F7)</h2>
+<p>Okno Hledat prohledává Google Disk v cloudu:</p>
+<ul>
+<li><b>Název</b> hledá podle názvu souboru (lze použít zástupné znaky); <b>Obsahuje</b> (po zapnutí <b>Hledat obsah souborů</b>) hledá text uvnitř Dokumentů, Tabulek, Prezentací, PDF, textových souborů a (pomocí OCR) obrázků. <b>Rozlišovat velikost</b> zapíná rozlišování velkých a malých písmen.</li>
+<li><b>Kde hledat</b> určuje rozsah: Celý Google Disk, My Drive, Shared with me, konkrétní sdílený disk nebo aktuální složka (výběr nabízí tlačítko <b>Procházet...</b>); volba <b>Hledat na celém Google Disku</b> prohledá celý Disk.</li>
+<li>Rozšířené filtry (<b>Rozšířené...</b>) omezují typ souboru nebo vybírají jen soubory či jen složky. Historie hledání se pamatuje.</li>
+<li>Dvojklik nebo Enter na výsledku přejde na položku v panelu; tlačítka vedle výsledků působí na vybraný výsledek (<b>Přejít</b>, <b>Náhled</b>, <b>Web</b>, <b>Kopírovat odkaz</b>). Esc zastaví běžící hledání, další Esc okno zavře. Salamander zůstává při otevřeném okně použitelný.</li>
+</ul>
+</div>
+<div class="footer">&#169; 2026 fila73. GPL-2.0-or-later</div>
+</div>
+</body>
+</html>

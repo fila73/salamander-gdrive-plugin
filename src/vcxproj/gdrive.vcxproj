@@ -110,6 +110,7 @@
     <ClCompile Include="..\dialogs.cpp" />
     <ClCompile Include="..\dialog_find.cpp" />
     <ClCompile Include="..\menu.cpp" />
+    <ClCompile Include="..\gdrive_help.cpp" />
     <ClCompile Include="..\gdrive.cpp" />
     <ClCompile Include="$(SalamanderSharedDir)auxtools.cpp" />
     <ClCompile Include="$(SalamanderSharedDir)dbg.cpp" />
@@ -120,6 +121,7 @@
   <ItemGroup>
     <ClInclude Include="..\precomp.h" />
     <ClInclude Include="..\gdrive.h" />
+    <ClInclude Include="..\gdrive_help.h" />
     <ClInclude Include="..\gdrive_api.h" />
     <ClInclude Include="..\gdrive_auth.h" />
     <ClInclude Include="..\gdrive_cache.h" />

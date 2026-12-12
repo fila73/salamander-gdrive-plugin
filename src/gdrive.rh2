@@ -45,6 +45,7 @@
 #define CM_RESTORE_TRASH            1111
 #define CM_EMPTY_TRASH              1112
 #define CM_FIND_FOCUS_TARGET        1113
+#define CM_HELP                     1114
 
 // String IDs for menus & dialogs
 #define IDS_MENU_CONNECT            2001
@@ -192,5 +193,13 @@
 #define IDS_FIND_COL_MODIFIED_BY                 2234
 #define IDS_ERR_NO_PERMISSION_DELETE             2235
 #define IDS_ERR_NO_PERMISSION_RENAME             2236
+#define IDS_AUTH_EXPIRED_PROMPT                  2300
+#define IDS_AUTH_EXPIRED_DECLINED                2301
+#define IDS_MENU_HELP                            2238
+#define IDS_AUTH_NOT_SIGNED_IN                   2302
+#define IDS_AUTH_TIMEOUT                         2303
+#define IDS_AUTH_DENIED                          2304
+#define IDS_HELP_NOT_FOUND                       2305
+#define IDS_AUTH_IN_PROGRESS                     2306
 
 #endif // __GDRIVE_RH2

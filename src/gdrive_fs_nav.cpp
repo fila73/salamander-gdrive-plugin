@@ -1068,12 +1068,16 @@ BOOL WINAPI CPluginFS::ListCurrentPath(CSalamanderDirectoryAbstract* dir,
     dir->SetValidData(VALID_DATA_EXTENSION | VALID_DATA_SIZE | VALID_DATA_TYPE |
                       VALID_DATA_DATE | VALID_DATA_TIME | VALID_DATA_ATTRIBUTES);
 
-    if (!GDriveAuth::AuthManager::GetInstance().IsAuthenticated())
+    // a listing never starts the browser on its own; it may only ask once after an expiry, and the
+    // error is shown once per failure so a refresh loop does not repeat it
     {
         std::string err;
-        if (!GDriveAuth::AuthManager::GetInstance().LaunchInteractiveAuth(NULL, &err))
+        if (!GDriveAuth::AuthManager::GetInstance().EnsureSignedIn(SalamanderGeneral->GetMsgBoxParent(),
+                                                                   GDriveAuth::SignInMode::Listing, &err))
         {
-            SalamanderGeneral->SalMessageBox(NULL, err.c_str(), LoadStr(IDS_PLUGINNAME), MB_OK | MB_ICONERROR);
+            if (GDriveAuth::AuthManager::GetInstance().ShouldReportSignInError())
+                SalamanderGeneral->SalMessageBox(SalamanderGeneral->GetMsgBoxParent(), err.c_str(),
+                                                 LoadStr(IDS_PLUGINNAME), MB_OK | MB_ICONERROR);
             return FALSE;
         }
     }

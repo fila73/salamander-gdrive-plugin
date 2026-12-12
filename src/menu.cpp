@@ -4,6 +4,7 @@
 #include "dialogs.h"
 #include "gdrive_fs.h"
 #include "gdrive_log.h"
+#include "gdrive_help.h"
 
 CPluginInterfaceForMenuExt InterfaceForMenuExt;
 
@@ -66,6 +67,13 @@ BOOL WINAPI CPluginInterfaceForMenuExt::ExecuteMenuItem(CSalamanderForOperations
 
     case CM_OPEN_GDRIVE:
     {
+        // explicit user command: signs in through the browser if needed (also after a declined prompt)
+        std::string err;
+        if (!GDriveAuth::AuthManager::GetInstance().EnsureSignedIn(parent, GDriveAuth::SignInMode::Explicit, &err))
+        {
+            SalamanderGeneral->SalMessageBox(parent, err.c_str(), LoadStr(IDS_PLUGINNAME), MB_OK | MB_ICONERROR);
+            return TRUE;
+        }
         int failReason = 0;
         SalamanderGeneral->ChangePanelPathToPluginFS(PANEL_SOURCE, AssignedFSName, "\\", &failReason);
         (void)failReason;
@@ -91,6 +99,10 @@ BOOL WINAPI CPluginInterfaceForMenuExt::ExecuteMenuItem(CSalamanderForOperations
         PluginInterface.Configuration(parent);
         return TRUE;
 
+    case CM_HELP:
+        GDriveOpenHelp(parent, 0);
+        return FALSE;
+
     case CM_ABOUT:
         PluginInterface.About(parent);
         return TRUE;
@@ -102,7 +114,9 @@ BOOL WINAPI CPluginInterfaceForMenuExt::ExecuteMenuItem(CSalamanderForOperations
 
 BOOL WINAPI CPluginInterfaceForMenuExt::HelpForMenuItem(HWND parent, int id)
 {
-    return FALSE;
+    // Shift+F1 on a menu item: open the help contents.
+    GDriveOpenHelp(parent, 0);
+    return TRUE;
 }
 
 void WINAPI CPluginInterfaceForMenuExt::BuildMenu(HWND parent, CSalamanderBuildMenuAbstract* salamander)
@@ -115,6 +129,8 @@ void WINAPI CPluginInterfaceForMenuExt::BuildMenu(HWND parent, CSalamanderBuildM
                             MENU_EVENT_TRUE, MENU_EVENT_THIS_PLUGIN_FS, MENU_SKILLLEVEL_ALL);
     salamander->AddMenuItem(-1, NULL, 0, 0, FALSE, 0, 0, MENU_SKILLLEVEL_ALL); // separator
     salamander->AddMenuItem(-1, LoadStr(IDS_MENU_CONFIG), 0, CM_CONFIG, FALSE,
+                            MENU_EVENT_TRUE, 0, MENU_SKILLLEVEL_ALL);
+    salamander->AddMenuItem(-1, LoadStr(IDS_MENU_HELP), 0, CM_HELP, FALSE,
                             MENU_EVENT_TRUE, 0, MENU_SKILLLEVEL_ALL);
     salamander->AddMenuItem(-1, LoadStr(IDS_MENU_ABOUT), 0, CM_ABOUT, FALSE,
                             MENU_EVENT_TRUE, 0, MENU_SKILLLEVEL_ALL);

@@ -1,0 +1,34 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="cs" lang="cs">
+<head>
+<title>Instalace a první připojení</title>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<link rel="stylesheet" type="text/css" href="../gdrive_help.css" />
+</head>
+<body>
+<div id="help_page">
+<div class="header">Open Salamander: Plugins: Google Disk: Instalace a první připojení</div>
+<div class="page">
+<h1>Instalace a první připojení</h1>
+<h2>Instalace pluginu</h2>
+<ol>
+<li>Rozbalte archiv s vydanou verzí. Obsahuje složku <code>gdrive</code> se souborem <code>gdrive.spl</code>, složku <code>lang</code> (<code>english.slg</code>, <code>czech.slg</code>) a složku <code>help</code>.</li>
+<li>Zkopírujte složku <code>gdrive</code> do adresáře <code>plugins</code> své instalace Open Salamanderu tak, aby existoval soubor <code>plugins\gdrive\gdrive.spl</code>.</li>
+<li>Složku <code>help</code> ponechte uvnitř <code>plugins\gdrive</code>: plugin v češtině otevírá <code>help\czech\gdrive.chm</code>, jinak <code>help\english\gdrive.chm</code>. Do vlastní složky <code>help</code> Salamanderu není třeba nic kopírovat.</li>
+<li>Spusťte Salamandera, zvolte <b>Plugins &gt; Plugins Manager...</b>, klepněte na <b>Add...</b> a vyberte <code>gdrive.spl</code>.</li>
+</ol>
+<h2>První připojení</h2>
+<ol>
+<li>Získejte Client ID a Client Secret podle návodu v kapitole <a href="credentials.htm">Získání přístupových údajů ke Google API</a>.</li>
+<li>Otevřete <b>Plugins &gt; Google Disk &gt; Nastavení...</b>. Na stránce <b>Účty</b> vložte hodnoty do polí <b>OAuth Client ID</b> a <b>OAuth Client Secret</b> a klepněte na <b>Uložit klíče</b>.</li>
+<li>Klepněte na <b>Přidat účet...</b>. Webový prohlížeč otevře přihlašovací stránku Googlu a Salamander čeká (nejvýše 120 sekund), než tam přihlášení dokončíte. Vyberte svůj účet a povolte přístup. Pokud prohlížeč zavřete bez dokončení, čekání skončí po 120 sekundách chybou; pokud přístup odmítnete, skončí hned.</li>
+<li>Až prohlížeč oznámí, že autorizace proběhla, vraťte se do Salamanderu. Účet se objeví v seznamu <b>Aktivní účet</b>.</li>
+<li>V panelu stiskněte <b>Alt+F1</b> nebo <b>Alt+F2</b> a zvolte <b>gdrive:</b>, nebo použijte <b>Plugins &gt; Google Disk &gt; Otevřít Google Disk</b>.</li>
+</ol>
+<p>Plugin si uloží obnovovací token (chráněný Windows DPAPI pro váš uživatelský profil), takže se nemusíte přihlašovat znovu; přístupové tokeny se obnovují na pozadí. Pokud Google uložený token později odmítne (vypršel nebo byl zrušen), plugin ho smaže, účet ponechá a jednou se zeptá, zda se přihlásit znovu. Když odpovíte <b>Ne</b>, u tohoto účtu se už neptá; přihlásit se můžete později příkazem <b>Plugins &gt; Google Disk &gt; Otevřít Google Disk</b>.</p>
+<p>Když se něco nepovede, viz <a href="troubleshooting.htm">Řešení potíží</a>.</p>
+</div>
+<div class="footer">&#169; 2026 fila73. GPL-2.0-or-later</div>
+</div>
+</body>
+</html>

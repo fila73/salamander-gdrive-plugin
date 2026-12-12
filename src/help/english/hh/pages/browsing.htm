@@ -1,0 +1,62 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+<head>
+<title>Browsing and file operations</title>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<link rel="stylesheet" type="text/css" href="../gdrive_help.css" />
+</head>
+<body>
+<div id="help_page">
+<div class="header">Open Salamander: Plugins: Google Drive: Browsing and file operations</div>
+<div class="page">
+<h1>Browsing and file operations</h1>
+<h2>Opening Google Drive</h2>
+<p>Press <b>Alt+F1</b> / <b>Alt+F2</b> and choose <b>gdrive:</b>, or use <b>Plugins &gt; Google Drive &gt; Open Google Drive</b>. The root contains <i>My Drive</i>, optionally <i>Shared Drives</i>
+(see <a href="config_display.htm">Display &amp; Files</a>), and the virtual folders:</p>
+<ul>
+<li><b>Starred</b> - items you starred.</li>
+<li><b>Recent</b> - recently modified files.</li>
+<li><b>Trash</b> - deleted items; they can be restored.</li>
+</ul>
+<p>The free and total space of your Drive is shown in the panel footer.</p>
+<h2>Panel columns</h2>
+<p>Besides name, size and date the plugin offers the columns <b>Owner</b>, <b>Modified By</b>, <b>Shared</b> (Yes/No) and <b>Starred</b> (an asterisk). They can be sorted and resized like any other column.</p>
+<h2>Duplicate names</h2>
+<p>Google Drive allows several items with the same name in one folder. The plugin appends the last six characters of the Drive ID in brackets, for example <code>Report [mK9xQ2].pdf</code>, so that each item can be addressed unambiguously.</p>
+<h2>File operations</h2>
+<table>
+<tr><th>Key</th><th>Action</th></tr>
+<tr><td>F3</td><td>View the file in the internal viewer (downloaded to a temporary location first).</td></tr>
+<tr><td>F5 (from a disk panel)</td><td>Upload files and folders to the current Drive folder. The plugin first counts items and bytes and then shows progress for the current file and for the whole batch.</td></tr>
+<tr><td>F5 (from the Drive panel)</td><td>Download files and folders to the disk panel, with a progress dialog.</td></tr>
+<tr><td>F7</td><td>Create a folder.</td></tr>
+<tr><td>Shift+F6</td><td>Quick rename.</td></tr>
+<tr><td>F8</td><td>Move the item to the Google Drive Trash.</td></tr>
+<tr><td>Shift+F8</td><td>Delete the item permanently.</td></tr>
+<tr><td>Alt+F10, Space</td><td>Calculate folder size (Esc cancels). Space on a folder also selects it and moves on.</td></tr>
+<tr><td>Ctrl+R</td><td>Refresh the folder (see <a href="config_cache.htm">Cache &amp; Sync</a>).</td></tr>
+<tr><td>Alt+F7</td><td>Find on Google Drive.</td></tr>
+</table>
+<p>Actions that Google does not permit for an item (for example deleting or renaming a read-only item) are disabled or refused according to your permissions.</p>
+<h2>Conflicts</h2>
+<p>If a file or folder with the same name already exists during upload or download, a dialog offers <b>Overwrite</b> (for folders: merge), <b>Keep Both</b>, <b>Skip</b> and an <b>Apply to all</b> option.</p>
+<h2>Downloaded names</h2>
+<p>Characters that Windows does not allow in file names (<code>\ / : * ? " &lt; &gt; |</code>) can be replaced during download; see <a href="config_display.htm">Display &amp; Files</a>.</p>
+<h2>Google Docs, Sheets and Slides</h2>
+<p>These native Google files have no ordinary file content. They are converted on download or view: Docs to <code>.docx</code>, Sheets to <code>.xlsx</code>, Slides to <code>.pptx</code> (or <code>.pdf</code>).</p>
+<h2>Context menu and plugin menu</h2>
+<p>The Drive context menu offers <b>Open in Browser</b>, <b>Copy Web Link</b>, <b>Add Star</b> / <b>Remove Star</b>, <b>Restore from Trash</b>, <b>Empty Trash...</b> and <b>Calculate Occupied Space</b>.
+The menu <b>Plugins &gt; Google Drive</b> contains Open Google Drive, Calculate Occupied Space, Disconnect Google Drive, Configuration, Help and About.</p>
+<h2>Search (Alt+F7)</h2>
+<p>The Find window searches Google Drive in the cloud:</p>
+<ul>
+<li><b>Named</b> searches by file name (wildcards allowed); <b>Containing</b> searches the text inside Docs, Sheets, Slides, PDFs, text files and (via OCR) images.</li>
+<li><b>Look in</b> selects the scope: entire Google Drive, My Drive, Shared with me, a specific shared drive or the current folder (choices under <b>Browse...</b>); <b>Search in entire Google Drive</b> searches the whole Drive.</li>
+<li>Advanced filters restrict the file type or choose files or folders only. Search history is remembered.</li>
+<li>Double-click or Enter on a result jumps to the item in the panel; the buttons next to the results work on the selected result (view, open in web, copy link). Esc stops a running search, and Esc again closes the window. Salamander stays usable while the window is open.</li>
+</ul>
+</div>
+<div class="footer">&#169; 2026 fila73. GPL-2.0-or-later</div>
+</div>
+</body>
+</html>
